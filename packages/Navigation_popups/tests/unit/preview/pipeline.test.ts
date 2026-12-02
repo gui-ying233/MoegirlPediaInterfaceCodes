@@ -195,7 +195,7 @@ describe("任务计数三件套", () => {
         expect(document.getElementById("popupError4")?.innerHTML).toBe("idNumber=4, pending=1");
     });
 
-    it("completedNavpopTask 在 0 时不减、非 0 时递减", async () => {
+    it("completedNavpopTask 在 0 时不减、非 0 时递减，代次不匹配时跳过", async () => {
         const f = await fresh();
         const navpop = new f.popup.Navpopup();
         navpop.pending = 0;
@@ -204,6 +204,43 @@ describe("任务计数三件套", () => {
         navpop.pending = 2;
         f.pipeline.completedNavpopTask(navpop);
         expect(navpop.pending).toBe(1);
+        // 代次一致时正常递减，代次不匹配时不扣减
+        const gen = f.pipeline.pendingNavpopTask(navpop);
+        expect(navpop.pending).toBe(2);
+        f.pipeline.completedNavpopTask(navpop, gen + 1);
+        expect(navpop.pending).toBe(2);
+        f.pipeline.completedNavpopTask(navpop, gen);
+        expect(navpop.pending).toBe(1);
+    });
+
+    it("resetNavpopTasks：置零 pending、推进代次、移除 DOWNLOAD_* 与空槽并保留其余钩子顺序", async () => {
+        const f = await fresh();
+        const navpop = new f.popup.Navpopup();
+        const keepNoUid = vi.fn(() => false);
+        const keepHook = vi.fn(() => false);
+        const onceHook = vi.fn(() => true);
+        const dlHook = vi.fn(() => true);
+        navpop.addHook(onceHook, "unhide", "after");
+        navpop.addHook(keepNoUid, "unhide", "before");
+        navpop.addHook(keepHook, "unhide", "after", "PREVIEW_HOOK");
+        navpop.addHook(dlHook, "unhide", "after", "DOWNLOAD_IMAGE_QUERY_DATA");
+        // 先触发一次 unhide 让无 uid 的 onceHook 槽位置 null，再保留其他槽
+        navpop.runHooks("unhide", "after");
+        navpop.addHook(dlHook, "unhide", "after", "DOWNLOAD_IMAGE_QUERY_DATA");
+        const gen0 = f.pipeline.pendingNavpopTask(navpop);
+        f.pipeline.resetNavpopTasks(navpop);
+        expect(navpop.pending).toBe(0);
+        expect(navpop.taskGeneration).toBe(gen0 + 1);
+        expect(navpop.hookIds["unhide|after|DOWNLOAD_IMAGE_QUERY_DATA"]).toBeUndefined();
+        expect(navpop.hookIds["unhide|after|PREVIEW_HOOK"]).toBe(true);
+        // 空槽与旧 DOWNLOAD_* 均已清除，其余钩子保持原相对顺序
+        expect(navpop.hooks.unhide?.map((entry) => entry?.hook)).toEqual([keepNoUid, keepHook]);
+        // 反复重置并重新登记惰性下载钩子时数组长度保持有界
+        for (let i = 0; i < 10; ++i) {
+            navpop.addHook(dlHook, "unhide", "after", "DOWNLOAD_IMAGE_QUERY_DATA");
+            f.pipeline.resetNavpopTasks(navpop);
+        }
+        expect(navpop.hooks.unhide).toHaveLength(2);
     });
 });
 
@@ -301,6 +338,17 @@ describe("insertPreview", () => {
         // hook 返回 true：执行后自注销
         expect(assume(navpop.hooks.unhide).filter((e) => e !== null)).toHaveLength(0);
     });
+
+    it("惰性挂载的 PREVIEW_HOOK 在代次推进后不再写入过期内容", async () => {
+        const f = await fresh();
+        slotDivs(1, ["popupData"]);
+        const navpop = ownerWith(f, "Foo");
+        navpop.originalArticle = assume(navpop.article);
+        f.pipeline.insertPreview(downloadWith(f, "stale text", navpop));
+        f.pipeline.resetNavpopTasks(navpop);
+        navpop.unhide();
+        expect(document.getElementById("popupData1")?.innerHTML).toBe("");
+    });
 });
 
 describe("loadPreviewFromRedir", () => {
@@ -352,6 +400,40 @@ describe("loadPreviewFromRedir", () => {
         expect(navpop.redir).toBe(1);
         expect(loadAPIPreviewMock).toHaveBeenCalledOnce();
         expect(loadAPIPreviewMock).toHaveBeenCalledWith("revision", target, navpop);
+    });
+
+    it("重定向目标带前导冒号与下划线（[[:我们没有翅膀_CHARACTER_SONG_ALBUM]] 形态）：冒号剥离、下划线转空格", async () => {
+        const f = await fresh();
+        // 槽填充器注册：与 pipeline 同代模块注册表（fresh 的 resetModules 之后
+        // 动态 import 取到同一实例）
+        const structures = await import("../../../src/core/structures.ts");
+        structures.registerSlotFiller("original.popupTitle", (x) => x.article.toString());
+        slotDivs(1, ["popupWarnRedir", "popupTitle", "popupRedirTitle"]);
+        const navpop = ownerWith(f, "Foo");
+        f.pipeline.insertPreview(downloadWith(f, "#REDIRECT [[:我们没有翅膀_CHARACTER_SONG_ALBUM]]", navpop));
+        const target = assume(navpop.redirTarget);
+        // MediaWiki 语义：[[:X]] 的前导冒号是「显式主名字空间」标记，不属于
+        // 目标标题；下划线按 Title 惯例转空格（issue：微笑屠杀弹窗目标
+        // 显示为「:我们没有翅膀CHARACTERSONGALBUM」）
+        expect(target.value).toBe("我们没有翅膀 CHARACTER SONG ALBUM");
+        expect(navpop.article).toBe(target);
+        expect(loadAPIPreviewMock).toHaveBeenCalledWith("revision", target, navpop);
+        // 重定向标题槽按目标填充：标题即冒号剥离、空格保留后的规范形式
+        expect(document.getElementById("popupRedirTitle1")?.innerHTML).toBe("我们没有翅膀 CHARACTER SONG ALBUM");
+    });
+
+    it("[[:Category:目标]] 形态：只剥一个前导冒号，名字空间前缀完整保留", async () => {
+        const f = await fresh();
+        const navpop = ownerWith(f, "Foo");
+        f.pipeline.insertPreview(downloadWith(f, "#REDIRECT [[:Category:Foo_bar]]", navpop));
+        expect(assume(navpop.redirTarget).value).toBe("Category:Foo bar");
+    });
+
+    it("[[目标]] 无冒号形态：行为不变（回归锚点）", async () => {
+        const f = await fresh();
+        const navpop = ownerWith(f, "Foo");
+        f.pipeline.insertPreview(downloadWith(f, "#REDIRECT [[Target_page]]", navpop));
+        expect(assume(navpop.redirTarget).value).toBe("Target page");
     });
 
     it("popupAppendRedirNavLinks 关：popupWarnRedir 写入 redirLink 的绕过重定向链接", async () => {

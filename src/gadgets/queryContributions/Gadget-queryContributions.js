@@ -62,7 +62,7 @@ $(() => (async () => {
             globalInfo.distinct.add(item.title);
         });
         let GHIAEditCount = 0;
-        if (["zh.moegirl.org.cn", "mzh.moegirl.org.cn"].includes(mw.config.get("wgServerName"))) {
+        if (["zh.moegirl.org.cn", "mzh.moegirl.org.cn"].includes(location.hostname)) {
             const { query: { pages: [{ revisions: [{ content }] }] } } = await api.post({
                 action: "query",
                 assertuser: wgUserName,
@@ -102,7 +102,7 @@ $(() => (async () => {
         p.find("#toChartQueryContributions").on("click", async (e) => {
             $(e.target).remove();
             p.append('<div id="contributionChart" style="width:100%;height:400px;">加载中……</div>');
-            await libCachedCode.injectCachedCode("https://testingcf.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js", "script");
+            await libCachedCode.injectCachedCode("https://testingcf.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js", "script");
             const chart = echarts.init(document.getElementById("contributionChart"));
             chart.setOption({
                 tooltip: {

@@ -17,15 +17,6 @@ interface CatALotPrefs {
 
 type CatALotPrefsInput = Partial<Record<keyof CatALotPrefs, unknown>>;
 
-interface SiteContext {
-    namespaceNumber: number;
-    canonicalSpecialPageName: string | false;
-    action: string;
-    title: string;
-    userName: string;
-    userGroups: string[];
-}
-
 interface CategoryTree {
     missing: boolean;
     parents: string[];
@@ -56,6 +47,7 @@ interface ApiClient {
     fetchCategoryTree(catName: string, subcatLimit: number, allowCategoryMembers: boolean): Promise<CategoryTree>;
     fetchCategorySuggestions(query: string): Promise<string[]>;
     fetchPageWikitext(title: string): Promise<PageWikitext>;
+    resolveCategoryVariants(catNames: readonly string[], batchSize?: number): Promise<Map<string, string>>;
     editPage(params: EditPageParams): Promise<void>;
     grantFlood(tags: string, userName: string): Promise<void>;
     revokeFlood(tags: string, userName: string): Promise<void>;
@@ -106,6 +98,7 @@ interface BatchResult {
     stopped: boolean;
     skippedAlready: string[];
     skippedNotFound: string[];
+    skippedVariant: string[];
     skippedServer: string[];
 }
 
@@ -130,7 +123,6 @@ export type {
     ConfirmChoice,
     CatALotPrefs,
     CatALotPrefsInput,
-    SiteContext,
     CategoryTree,
     PageWikitext,
     EditPageParams,

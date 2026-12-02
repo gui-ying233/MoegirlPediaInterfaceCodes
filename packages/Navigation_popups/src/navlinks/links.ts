@@ -19,12 +19,13 @@
 //   收窄为 string 的位置保持 legacy 原样的裸内插）
 import { autoClickToken } from "../actions/autoedit.ts";
 import { getMwApi, siteState } from "../api/siteinfo.ts";
-import { eventsState, setupTooltips } from "../core/events.ts";
+import { eventsState, removePopupFromLinksHash, setupTooltips } from "../core/events.ts";
 import { errlog, log } from "../core/log.ts";
 import { getValueOf, optionStore } from "../core/options.ts";
 import { addPopupShortcut } from "../core/shortcutkeys.ts";
 import { popupString, simplePrintf, tprintf } from "../core/strings.ts";
 import { assume, getJsObj, anyChild, unescapeQuotesHTML } from "../core/tools.ts";
+import { utfSpace } from "../core/utfspace.ts";
 import { clearPages } from "../net/cache.ts";
 import { abortAllDownloads, startDownload } from "../net/downloader.ts";
 import type { Downloader } from "../net/downloader.ts";
@@ -258,7 +259,7 @@ export const changeLinkTargetLink = (x: {
     currentArticleRegexBit = currentArticleRegexBit.split(/(?:[_ ]+|%20)/g).join("(?:[_ ]+|%20)").split("\\(").join("(?:%28|\\()").split("\\)").join("(?:%29|\\))");
     currentArticleRegexBit = `\\s*(${currentArticleRegexBit}(?:#[^\\[\\|]*)?)\\s*`;
     // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty string is a meaningful value here; the || branch is deliberate upstream behavior
-    const title = x.title || mw.config.get("wgPageName").split("_").join(" ");
+    const title = x.title || mw.config.get("wgPageName").split("_").join(utfSpace);
     const lk = titledWikiLink({
         article: new Title(title),
         newWin: x.newWin,
@@ -303,9 +304,9 @@ export const redirLink = (redirMatch: string | Title, article: Title): string =>
                 newTarget: redirMatch as string,
                 text: popupString("target"),
                 hint: popupString("Fix this redirect, changing just the link target"),
-                summary: simplePrintf((getValueOf("popupFixRedirsSummary") as string), [article.toString(), redirMatch]),
+                summary: simplePrintf(getValueOf("popupFixRedirsSummary") as string, [article.toString(), redirMatch]),
                 oldTarget: article.toString(),
-                clickButton: (getValueOf("popupRedirAutoClick") as string),
+                clickButton: getValueOf("popupRedirAutoClick") as string,
                 minor: true,
                 watch: getValueOf("popupWatchRedirredPages") as boolean | null,
             }), "R"));
@@ -314,9 +315,9 @@ export const redirLink = (redirMatch: string | Title, article: Title): string =>
                 newTarget: redirMatch as string,
                 text: popupString("target & label"),
                 hint: popupString("Fix this redirect, changing the link target and label"),
-                summary: simplePrintf((getValueOf("popupFixRedirsSummary") as string), [article.toString(), redirMatch]),
+                summary: simplePrintf(getValueOf("popupFixRedirsSummary") as string, [article.toString(), redirMatch]),
                 oldTarget: article.toString(),
-                clickButton: (getValueOf("popupRedirAutoClick") as string),
+                clickButton: getValueOf("popupRedirAutoClick") as string,
                 minor: true,
                 watch: getValueOf("popupWatchRedirredPages") as boolean | null,
                 alsoChangeLabel: true,
@@ -409,7 +410,7 @@ export const editCounterLink = (l: LinkSpec): string | null => {
     const defaultToolUrl = `https://xtools.wmflabs.org/ec?user=$1&project=$2.$3&uselang=${mw.config.get("wgUserLanguage")}`;
     switch (tool) {
         case "custom":
-            url = simplePrintf((getValueOf("popupEditCounterUrl") as string), [encodeURIComponent(String(uN)), toolDbName()]);
+            url = simplePrintf(getValueOf("popupEditCounterUrl") as string, [encodeURIComponent(String(uN)), toolDbName()]);
             break;
         case "soxred":
         case "kate":
@@ -528,7 +529,7 @@ const processDiffSinceMyEdit = (info: HistoryInfo, stuff: { page: string; newWin
         alert("Popups: something fishy happened. Please try again.");
         return;
     }
-    const friendlyName = stuff.page.split("_").join(" ");
+    const friendlyName = stuff.page.split("_").join(utfSpace);
     if (!info.myLastEdit) {
         alert(tprintf("Couldn't find an edit by %s\nin the last %s edits to\n%s", [info.userName, getValueOf("popupHistoryLimit"), friendlyName]));
         return;
@@ -573,8 +574,15 @@ const processAllPopups = (nullify?: boolean, banish?: boolean): void => {
         }
         link.simpleNoMore = false;
         if (nullify) {
+            removePopupFromLinksHash(link, assume(link.navpopup));
+            assume(link.navpopup).destroy();
+            assume(link.navpopup).parentPopup = null;
             link.navpopup = null;
         }
+    }
+    if (nullify) {
+        eventsState.current.links.length = 0;
+        eventsState.current.link = null;
     }
 };
 // legacy pg.fn.disablePopups（window.pg 兼容面阶段 5 装配）

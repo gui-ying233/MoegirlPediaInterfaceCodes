@@ -31,6 +31,7 @@ import { popupString, tprintf } from "../core/strings.ts";
 import { nsState } from "../title/namespaces.ts";
 import { Title, wiki } from "../title/title.ts";
 import { anyChild, assume, entify, escapeQuotesHTML, getJsObj, map, zeroFill } from "../core/tools.ts";
+import { utfSpace } from "../core/utfspace.ts";
 import type { Navpopup } from "../core/popup.ts";
 // one page entry of an action=query&prop=revisions response
 interface RevisionPage {
@@ -141,15 +142,21 @@ export const loadAPIPreview = (queryType: string, article: Title, navpop: Navpop
             htmlGenerator = APIrevisionPreviewHTML;
             break;
     }
-    pendingNavpopTask(navpop);
+    const generation = pendingNavpopTask(navpop);
     const callback = async (d: Downloader): Promise<void> => {
         log("callback of API functions was hit");
-        if (queryType === "userinfo") {
-            await fetchUserGroupNames(d.data);
-            showAPIPreview(queryType, htmlGenerator(article, d, navpop), navpop.idNumber, navpop, d);
+        if (generation !== navpop.taskGeneration) {
             return;
         }
-        showAPIPreview(queryType, htmlGenerator(article, d, navpop), navpop.idNumber, navpop, d);
+        if (queryType === "userinfo") {
+            await fetchUserGroupNames(d.data);
+            if (generation !== navpop.taskGeneration) {
+                return;
+            }
+            showAPIPreview(queryType, htmlGenerator(article, d, navpop), navpop.idNumber, navpop, d, generation);
+            return;
+        }
+        showAPIPreview(queryType, htmlGenerator(article, d, navpop), navpop.idNumber, navpop, d, generation);
     };
     const go = () => {
         getPageWithCaching(url, callback, navpop);
@@ -167,7 +174,7 @@ const linkList = (list: string[]): string => {
     for (const item of list) {
         buf.push(wikiLink({
             article: new Title(item),
-            text: item.split(" ").join("&nbsp;"),
+            text: item.split(utfSpace).join("&nbsp;"),
             action: "view",
         }));
     }
@@ -376,9 +383,13 @@ export const showAPIPreview = (
     id: number | undefined,
     navpop: Navpopup,
     download?: Downloader,
+    generation?: number,
 ): void => {
+    if (generation !== undefined && generation !== navpop.taskGeneration) {
+        return;
+    }
     let target = "popupPreview";
-    completedNavpopTask(navpop);
+    completedNavpopTask(navpop, generation);
     switch (queryType) {
         case "imagelinks":
         case "category":

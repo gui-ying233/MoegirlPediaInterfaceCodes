@@ -34,6 +34,7 @@ import { log } from "./core/log.ts";
 import { setOptions } from "./core/options.ts";
 import { Navpopup } from "./core/popup.ts";
 import { cleanupLegacyNoTranslationStorage, popupNoTranslation } from "./core/strings.ts";
+import { utfSpace } from "./core/utfspace.ts";
 import { modifyWatchlist } from "./navlinks/links.ts";
 import { clearPages } from "./net/cache.ts";
 import { abortAllDownloads } from "./net/downloader.ts";
@@ -73,17 +74,22 @@ const setMisc = (): void => {
     eventsState.checkPopupPositionTimer = null;
     eventsState.idNumber = 0;
     setPopupIdNumber(eventsState.idNumber);
+    // %2C 与「_→空格」两项不经字面量：萌百 RL 服务端压缩器会损坏字符串字面量，
+    // String.fromCharCode 无字面量可损坏（证据链见 semantic-notes A17，勿改回）。
     wiki.misc.decodeExtras = [
         {
-            from: "%2C",
+            from: String.fromCharCode(37, 50, 67),
             to: ",",
-        }, {
+        },
+        {
             from: "_",
-            to: " ",
-        }, {
+            to: utfSpace,
+        },
+        {
             from: "%24",
             to: "$",
-        }, {
+        },
+        {
             from: "%26",
             to: "&",
         },
@@ -102,21 +108,19 @@ const instaSiteConfig = (): InstaSiteConfig => {
     };
 };
 
-export const setupPopups: SetupPopups = async (callback?: SetupPopupsCallback): Promise<void> => {
-    if (setupPopups.completed) {
-        if (typeof callback === "function") {
-            callback();
-        }
-        return;
-    }
-    // 标记写入独立同步函数：require-atomic-updates 否则会把跨 await 的
-    // read-modify-write 配对报警，而 completed 单次标记是刻意为之（legacy 原样）
-    const markSetupCompleted = (): void => {
-        setupPopups.completed = true;
-        if (typeof callback === "function") {
-            callback();
-        }
-    };
+// 进行中的初始化。setupPopups 可能被 entry 的 ready 扫描、wikipage.content
+// 回调与 window load 同时调用，而 completed 要等首个请求返回后才置位——
+// legacy 因此会把整套序列（含 specialpagealiases 与权限查询）重复跑几遍。
+// 共享同一个 Promise，所有调用方的回调都在同一轮初始化结束后触发。
+let setupInFlight: Promise<void> | null = null;
+
+// 标记写入独立同步函数：require-atomic-updates 否则会把跨 await 的
+// read-modify-write 配对报警，而 completed 单次标记是刻意为之（legacy 原样）
+const markSetupCompleted = (): void => {
+    setupPopups.completed = true;
+};
+
+const runSetupPopups = async (): Promise<void> => {
     await fetchSpecialPageNames();
     setupDebugging();
     setSiteInfo();
@@ -134,6 +138,31 @@ export const setupPopups: SetupPopups = async (callback?: SetupPopupsCallback): 
     log("In setupPopups(), just called setupTooltips()");
     Navpopup.tracker.enable();
     markSetupCompleted();
+};
+
+export const setupPopups: SetupPopups = async (callback?: SetupPopupsCallback): Promise<void> => {
+    if (setupPopups.completed) {
+        if (typeof callback === "function") {
+            callback();
+        }
+        return;
+    }
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- 规则建议的 ??= 是 es2021 语法，包内源码统一禁用
+    if (setupInFlight === null) {
+        setupInFlight = runSetupPopups();
+    }
+    const pending = setupInFlight;
+    try {
+        await pending;
+    } finally {
+        // 失败也要清空共享引用：legacy 每次调用都会重跑，失败后应允许下次重试
+        if (setupInFlight === pending) {
+            setupInFlight = null;
+        }
+    }
+    if (typeof callback === "function") {
+        callback();
+    }
 };
 
 // legacy run 的等价物：strings 域的遗留 localStorage 清理与缺译集合挂载原本在

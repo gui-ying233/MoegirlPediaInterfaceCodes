@@ -201,6 +201,45 @@
 - **用户可见性**：修正后可见。修正前悬停 `Talk:`、`User_talk:` 等讨论页链接时弹窗导航栏整体渲染失败，普通条目则少了三个讨论页入口；修正后讨论页显示 `article`/`editArticle` 回退入口，普通条目显示 `talk`/`editTalk`/`newTalk`。
 - **论据**：这个极性错误来自上游同步，不是萌百定制——`5adc9438` 基准继承的 `!!` 写法与上游 oldid=1322962085 的 `!` 相反，英文维基原文还保留了说明性注释。只写 `!!` 虽然不会抛错，判断结果仍然相反，所以必须断言渲染出的分支形态才能发现（此前 `tests/unit/navlinks/navlinks.test.ts` 的条件展开用例按错误极性编写，已随本次修正反转）。上游同步时不要以「与 legacy 逐字一致」为理由改回 `!!`。测试覆盖见 `tests/unit/navlinks/navlinks.test.ts`：`expandConditionalNavlinkString` 的 `talk` 用例、`navLinksHTML` 与 `shortmenus` 填充器的分支形态断言，以及讨论页不产生 `null` 标题链接的回归用例。
 
+### A16. 重定向跟随目标剥离 wikitext 前导冒号（**基准实现缺陷已修正**，2026-11-28）
+
+- **legacy 行为**：`#REDIRECT [[:目标]]` 形态的 wikitext 经 `nsState.re.redirect` 捕获组 2 原样带前导冒号进 `fromWikiText`，弹窗重定向目标的标题、主链接 href、跟随 revision 查询的 `titles=` 全部混入「:」。2026-11 实测（条目《微笑みジェノサイド》悬停重定向页《俺たちに翼はない CHARACTER SONG ALBUM》，其 wikitext 为 `#REDIRECT [[:我们没有翅膀_CHARACTER_SONG_ALBUM]]`）：弹窗标题显示 `:我们没有翅膀 CHARACTER SONG ALBUM`，链接 `index.php?title=:我们没有翅膀…`，跟随查询 `titles=:我们没有翅膀…`。上游 enwiki popups（oldid=1322962085）同处同款正则与 `fromWikiText`，冒号同样被当作目标标题的一部分——与 legacy 基准一致，属继承缺陷。
+- **重写版行为**：`src/preview/pipeline.ts` 的 `loadPreviewFromRedir` 在构造目标前剥一个前导冒号（`redirMatch[2].replace(/^:/, "")`）。MediaWiki 语义下 `[[:X]]` 的前导冒号是「显式名字空间」标记（`[[:X]]` 指向主名字空间 X、`[[:Category:X]]` 指向分类），不属于标题本身——MediaWiki 自身的 `#REDIRECT` 解析同样不把它当标题字符。`[[:Category:Foo]]` 剥冒号后 `Category:Foo` 的名字空间前缀完整保留，普通 `[[X]]` 形态不受影响。
+- **用户可见性**：可见。悬停目标写作 `[[:…]]` 的重定向页时，弹窗标题从「:目标」变为「目标」，主链接与编辑/历史等派生链接的 `title=` 参数、跟随查询的 `titles=` 均不再带冒号；「修复重定向」的 autoedit 命令写入的目标也由 `[[:X|…]]` 变为规范的 `[[X|…]]`。
+- **论据**：剥冒号只发生在重定向跟随的单一入口，`fromWikiText` 其余调用方（图片页名、redirLink 绕过链接等）输入不含前导冒号，行为不变；正则本身不动，`tests/unit/title/namespaces.test.ts` 的捕获组断言原样保留。上游同步时不要以「与 legacy 一致」为由把冒号放回捕获值。测试覆盖见 `tests/unit/preview/pipeline.test.ts`（`[[:…]]` 冒号剥离与下划线转空格、`[[:Category:…]]` 只剥一个、`[[…]]` 无冒号回归）与 `tests/integration/article-preview.test.ts`（微笑屠杀实测形态端到端：`target.value` / 第二次查询 `titles=` / `popupRedirTopLinks` 主链接 href 均无冒号）。
+
+### A17. 全包空格字面量改经 `String.fromCharCode` 构造，防御站点 RL 压缩器损坏字面量（**部署链防御**，2026-11-28）
+
+- **legacy 行为**：`setMisc` 的 `decodeExtras` 含 `{from:"_",to:" "}`，`setUtf`/`anchorString` 以字面量 `" "` 做下划线转空格。源码与部署到 wiki 页的产物本身均正确；但萌百 ResourceLoader **服务端再压缩**环节会损坏字符串字面量。2026-11 实测同一模块（`ext.gadget.Navigation_popups`，模块版本 `186jk`）：`load.php` 常规响应中 `decodeExtras=[{from:"%2 C",to:","},{from:"_",to:""},…]`——`to:" "` 的空格被整体吃掉（`_`→空字符串，下划线被直接删除）、`"%2C"` 被搅成 `"%2 C"`（逗号解码失效）；同一版本 `load.php?debug=true`（未压缩）中两项完好。用户实测症状（微笑屠杀弹窗目标显示 `:我们没有翅膀CHARACTERSONGALBUM`——冒号混入 + 空格全无）由两层原因叠加：冒号是 A16 修正的捕获缺陷，空格全无则纯系服务端压缩损坏。复现证据链：真站悬停（站点模块，压缩产物）→ 无空格；同一 wiki 页产物直接注入真站页面（屏蔽站点模块）→ 空格正常。
+- **重写版行为**：空格常量统一收在 `src/core/utfspace.ts`（`export const utfSpace = String.fromCharCode(32)`，全包仅此一处构造），21 处空格字面量全部改为引用它——不只标题链路（`setMisc` 的 `decodeExtras` 含 `%2C` 与 `_`→空格、`setUtf`、`anchorString`/`urlString` 的下划线转空格、`setUrl` 的 `+`→空格），也包括展示与判定链路（`dab`/`queries` 的 `split(" ").join("&nbsp;")`、`links` 的 `split("_").join(" ")`、`previewmaker` 的 `kill(…, " ")` 与 `split("\n").join(" ")`、`insta` 的 `startsWith(" ")`、`shortcutkeys` 的 `key === " "`）。仓库构建链的 terser（`scripts/minification/options.js`，`evaluate: true`、`unsafe: false`）实测不折叠该调用，形态原样进入部署产物，服务端压缩器无从损坏。
+- **用户可见性**：可见（修复的是部署链引入的空格丢失；jsdom 与未压缩环境的源码行为前后不变）。
+- **论据**：这不是 legacy 继承的源码缺陷——源码与 wiki 页产物一直正确，损坏发生在萌百 RL 服务端压缩的再加工（该压缩器还会改写模板字面量内容，如 `<hr />`→`<hr/>`；同文件其余空格字面量在本次实测产物中幸存，损坏点随产物字节布局漂移）。因此防御必须落在「不产生可损坏的字面量」上：`String.fromCharCode` 对任意压缩器缺陷免疫。首版只改了标题链路，评审指出 `urlString` 的 `split(" ")` 同在 URL 拼装路径（重定向 href 与跟随查询的 `titles=` 会变成逐字插下划线的畸形标题），据此把全包空格字面量一次清空——损坏点随产物字节布局漂移，逐点修补没有意义。门禁落在 `scripts/terser-check.js` 的 Gate 3：对 tsc es2020 + 部署链 terser 之后的产物同时断言「无仅含空白的字符串字面量」与「`String.fromCharCode(32)` 仍在」，`unsafe: true` 折叠或有人改回字面量都会让 CI 直接失败。上游同步时不要以「legacy 用字面量」为由改回 `" "`。测试覆盖见 `tests/unit/boot.test.ts`（setMisc 装配后 `safeDecodeURI` 对 `_`/`%2C`/`%24`/`%26` 映射效果的回归）与 `tests/unit/title/title.test.ts`（fromWikiText 中日英混排下划线转空格）。
+
+### A18. 性能修复批次：定时器、缓存与弹窗实例的有界化（**性能修复**，2026-12-01）
+
+- **legacy 行为**：多处资源只增不减。
+  ① `showSoonIfStable` 每次调用新建 interval 并覆盖句柄，旧 interval 再也无法清理（弹窗显示前，链接触发的多次 mouseover 都会调到这里）。
+  ② 600ms 位置检查只在下次悬停与 `killPopup` 停止，`mouseOut`/`banish` 之后仍每 600ms 读 `offsetWidth`/`offsetHeight`。
+  ③ 每个槽写入各排一个 100ms 位置检查，默认结构一次悬停排七八次同样的测量。
+  ④ `setPopupHTML` 找不到目标槽时每 600ms 无限重试（lite 等缺槽结构下每次预览留下几条永不结束的轮询链）。
+  ⑤ 400ms 鼠标追踪轮询在 `boot` 后常驻，无 hooks 时空跑。
+  ⑥ 悬停过的链接各留一个 `div.navpopup` 与已渲染的预览 HTML，全包没有摘除路径。
+  ⑦ 图片查询只 `pendingNavpopTask` 不配平，pending 长期非 0，每次重新悬停同一链接整块重渲染。
+  ⑧ `downloadsInProgress` 完成时按 XHR 的 `this.id` 删键（XHR 无 id，实际删 `"undefined"`），完成的请求连同响应体常驻；页面缓存数组无上限。
+  ⑨ `setupPopups` 只判断 `completed`，页面加载时会被 ready 扫描、`wikipage.content` 与 window load 并发重复执行；`getPageInfo` 在同段算两次。
+- **重写版行为**：对应改为有界或按需。
+  ① `src/core/popup.ts` 赋值前 `clearInterval` 旧定时器，静止分支与 `banish` 清后置 `undefined`；新增 `destroy()`（推进 `taskGeneration` 使旧异步任务失效、未 `banish` 时先 `banish()`、停表、经 `abortDownloads()` 中止并清空下载集合、摘 div、清 hooks；已 `banish` 则不重复触发隐藏钩子）。
+  ② `src/core/events.ts` 新增 `stopPositionChecker`，经弹窗 `hide` 前置钩子调用，且仅当隐藏的是当前悬停弹窗时停表（不误停仍可见父弹窗的监控）。
+  ③ `src/core/htmlout.ts` 位置检查合并为单个 100ms 定时器，期间后续写入不再追加；`popTipsSoonFn` 目标槽已不存在时跳过扫描（避免 `setupTooltips(null, ...)` 重扫正文并挂入已销毁弹窗）。
+  ④ 同上文件重试上限 10 次（约 6 秒），超限写一行 log 后放弃。
+  ⑤ `src/core/mousetracker.ts` 轮询改为有 hooks 才启动、hooks 清空即停。
+  ⑥ `src/core/events.ts` 弹窗实例上限 100：建新弹窗前淘汰最旧的不可见且无可见后代的弹窗（连同其不可见后代一起 `destroy()`、清 `parentPopup` / 命中时的 `current.link` 并按注册时记录的键摘除 `linksHash` 条目），可见弹窗与仍有可见后代的祖先跳过；若无法驱逐则停止新建以守住上限（保留原锚点 title）；复用仍可见弹窗时仍按 `removeTitles` 剥离原生 title；重悬停已登记但 `navpopup` 被置空的锚点时先移除旧占位再入队；`src/navlinks/links.ts` 的 `processAllPopups` 置空时同步经同一辅助摘除 `linksHash`、`destroy()` 并在结束后清空 `eventsState.current.links` 与 `current.link`（不影响仅隐藏弹窗的 `disablePopups`）。
+  ⑦ `src/preview/images.ts`、`src/preview/pipeline.ts`、`src/api/queries.ts` 与 `src/preview/diffpreview.ts`：图片查询在成功、非 200 失败与中止时均配平 `pending`（对未收到响应内容的图片在同一轮预览下次 `unhide` 时单独重试），`resetNavpopTasks` 原地清除旧 `DOWNLOAD_*` 钩子与空槽同时保留其余钩子顺序；`loadImage`、`loadAPIPreview`、`loadDiff`、`addReviewLink`、`doneDiff` 与惰性 `PREVIEW_HOOK` 均按渲染代次校验，忽略重渲染或销毁后的过期异步结果。
+  ⑧ `src/net/downloader.ts` 同 ID 并发下载在 `downloadsInProgress` 中以避让键独立登记、完成或中止只移除自身并同步从 `owner.downloads` 删除当前请求（保留 `d.owner` 供预览回调使用）；`src/net/cache.ts` 上限 100 条，超限按插入顺序淘汰。
+  ⑨ `src/boot.ts` 共享进行中的初始化 Promise，各调用方回调都在同一轮结束后触发；`src/preview/pipeline.ts` 的 `getPageInfo` 只算一次。
+- **用户可见性**：界面行为不变。可察觉处只有性能表现：长时间浏览不再持续升温与掉帧、连续悬停不再重复整块重渲染。超过 100 个悬停链接后重新悬停旧链接会重建弹窗（视觉结果相同）；缓存超过 100 条后旧条目重新请求；缺槽结构的重试 6 秒后放弃（此前静默无限重试，槽内容不会因此出现差异）。
+- **论据**：以上各项都是无界增长点，与 legacy 的行为基准（弹窗时机、内容、DOM0 绑定、菜单与快捷键）无关；有界化只影响资源生命周期。修改前各项均单测覆盖并保持 100% 覆盖率门禁；`tests/unit/core/popup.test.ts`、`tests/unit/core/events.test.ts`、`tests/unit/core/htmlout.test.ts`、`tests/unit/core/mousetracker.test.ts`、`tests/unit/net/downloader.test.ts`、`tests/unit/net/cache.test.ts`、`tests/unit/boot.test.ts`、`tests/unit/api/queries.test.ts`、`tests/unit/preview/diffpreview.test.ts`、`tests/unit/preview/images.test.ts`、`tests/unit/preview/pipeline.test.ts`、`tests/unit/navlinks/links2.test.ts` 与 `tests/integration/article-preview.test.ts` 已同步更新。
+
 ## B. 明知故留的 legacy 死分支（`istanbul ignore` 清单）
 
 重写版在以下位置**保留** legacy 结构性不可达的防御分支，逐条配 `// istanbul ignore …`
@@ -226,10 +265,10 @@
 | 旧条目 | 结论 | 说明 |
 | --- | --- | --- |
 | 1. 模块定义在脚本加载期求值（原为 DOM ready 回调内） | **仍成立（已改写收录）** | 重写版模块顶层零副作用，初始化集中在 `boot()`（ready/load 触发），机制与移植版不同但差异类型相同：模块与 `window.pg` 在**加载期**求值/装配，legacy 全部在 ready 回调内。守卫语义等价（守卫在装入前判定，`window.pg` 同步标记，见 `src/entry.ts`）。可见性：仅「脚本加载后、DOM ready 前」这一瞬间读 `window.pg` 的脚本可见。 |
-| 2. 行内注释被剥离（产物只剩 banner） | **仍成立（已改写收录）** | esbuild 转译剥除函数体内的行内注释，产物只保留 `rollup.config.js` 的 banner（现仅含 `"use strict";`）。实测补充：**class 字段位置的注释会随 class 字段降级移入构造函数而保留**（形态为构造函数内注释），属纯文本差异，不影响行为。 |
+| 2. 行内注释被剥离（产物只剩 banner） | **仍成立（已改写收录）** | esbuild 转译剥除函数体内的行内注释，产物不再保留任何 banner（严格模式指令由部署链 tsc 在编入 `dist/` 时注入）。实测补充：**class 字段位置的注释会随 class 字段降级移入构造函数而保留**（形态为构造函数内注释），属纯文本差异，不影响行为。 |
 | 3. es2020 降级：class 字段编译为 `__publicField` 辅助函数 | **不复存在** | 重写版 esbuild 读取本仓 `tsconfig.json`（`target: es2020`），`useDefineForClassFields` 因此为 **false** 语义，class 字段降级为构造函数内 `this.x = …` 赋值（与 legacy 部署链 tsc es2020 同形），**不产生** `__publicField`/`__defProp` 辅助。实测：以本仓 `rollup.config.js` 对 `src/core/popup.ts` 打包，产物中 `class _Navpopup` 的字段全部为构造器内赋值、辅助函数计数为 0（另见「esbuild 会重命名自引用类并留下 `let X = _X;` 别名，`scripts/build.js` 将其提升为 `const`」）。 |
 | 4. 类型转换改写：`Boolean()`/`Number()` → `!!`/`+`（14 处） | **不复存在** | 重写版源码本就零 `Boolean()`/`Number()` 构造调用（grep 全 src 仅命中 1 处说明性注释）。`eslint.config.js` 的 `no-restricted-syntax` 两条禁令**保留**，防回归。 |
-| 5. 产物 banner 的 eslint-disable 扩充（3 条） | **不复存在** | 现产物 banner **零 eslint-disable 条目**（见 `rollup.config.js` 的 banner 文本）。产物 lint 改为构建期门禁：`scripts/build.js` 先用本仓 eslint（`fix: true`）整理产物格式、再在**禁止 fix 的情况下复检**，任何 banner 未正当豁免的违规都会使构建失败。旧「规则要求与 es2020 目标直接冲突」的豁免场景已不存在（源码零逻辑赋值运算符；esbuild 的 `let X = _X` 别名由 build.js 提升为 const）。 |
+| 5. 产物 banner 的 eslint-disable 扩充（3 条） | **不复存在** | 产物无 banner，自然也没有 eslint-disable 条目（`rollup.config.js` 不再输出 banner）。产物 lint 改为构建期门禁：`scripts/build.js` 先用本仓 eslint（`fix: true`）整理产物格式、再在**禁止 fix 的情况下复检**，任何 banner 未正当豁免的违规都会使构建失败。旧「规则要求与 es2020 目标直接冲突」的豁免场景已不存在（源码零逻辑赋值运算符；esbuild 的 `let X = _X` 别名由 build.js 提升为 const）。 |
 
 ## D. 无用户可见差异的形态适配（复核备查）
 
