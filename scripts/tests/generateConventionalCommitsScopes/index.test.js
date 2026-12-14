@@ -3,12 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // 被测对象是入口脚本（import 即执行全部流程），mock 掉全部 I/O 依赖后按用例
 // vi.resetModules() + 重新动态 import 来驱动；雷模块的处理惯例见 createCommit.test.js
 const fsState = vi.hoisted(() => ({ dirs: {} }));
+const normalizePath = (p) => p.replaceAll("\\", "/");
 vi.mock("node:fs", () => ({
     "default": {
         promises: {
             // readdir 按路径查表；未登记的路径按 ENOTDIR 拒绝，用于模拟「把文件当目录读」
             readdir: vi.fn((dirPath) => {
-                const entry = fsState.dirs[dirPath];
+                const entry = fsState.dirs[normalizePath(dirPath)];
                 if (entry === undefined) {
                     const error = new Error(`ENOTDIR: not a directory, readdir '${dirPath}'`);
                     error.code = "ENOTDIR";
@@ -33,7 +34,7 @@ vi.mock("../../modules/jsonModule.js", () => {
 
 vi.mock("../../modules/createCommit.js", () => ({ "default": vi.fn() }));
 
-const dirent = (name, isDirectory = true) => ({ name, isDirectory: () => isDirectory });
+const dirent = (name, isDirectory = true) => ({ name, isDirectory: () => isDirectory, isSymbolicLink: () => false, isFile: () => !isDirectory });
 
 const importScript = async () => {
     try {
@@ -60,6 +61,8 @@ describe("generateConventionalCommitsScopes", () => {
             src: [dirent("alpha")],
             "src/alpha": [dirent("alpha-site"), dirent("README.md", false)],
             "src/alpha/alpha-site": ["Item1.js"],
+            "widgets/zh": [],
+            "widgets/commons": [],
             packages: [],
         };
         const rejection = await importScript();
@@ -75,10 +78,23 @@ describe("generateConventionalCommitsScopes", () => {
             "src/zeta/zeta-site": ["Item2.js"],
             "src/alpha": [dirent("alpha-site")],
             "src/alpha/alpha-site": ["Item1.js"],
+            "widgets/zh": [dirent("Shared"), dirent("Alpha"), dirent(".gitkeep", false)],
+            "widgets/commons": [dirent("Shared", false)],
             packages: [dirent("pkg-b"), dirent("pkg-a")],
         };
         const rejection = await importScript();
         expect(rejection).toBeNull();
-        expect(getScopes()).toEqual(["Alpha/Item1", "Zeta/Item2", "Package/pkg-a", "Package/pkg-b"]);
+        expect(getScopes()).toEqual(["Alpha/Item1", "Widget/Alpha", "Widget/Shared", "Zeta/Item2", "Package/pkg-a", "Package/pkg-b"]);
+    });
+
+    it("非法 Widget 名称不会加入 scopes", async () => {
+        fsState.dirs = {
+            src: [],
+            "widgets/zh": [dirent("Invalid Widget")],
+            "widgets/commons": [],
+            packages: [],
+        };
+        expect(await importScript()).toEqual(expect.objectContaining({ message: expect.stringContaining("invalid Widget name") }));
+        expect(jsonModuleMock.writeFile).not.toHaveBeenCalled();
     });
 });

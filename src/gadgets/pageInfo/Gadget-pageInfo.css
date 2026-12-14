@@ -7,6 +7,10 @@
 .page-info-protection,
 .page-info-protection .page-info-protection-icon {
     cursor: default;
+}
+
+.page-info-protection:not(.cdx-button),
+.page-info-protection:not(.cdx-button) .page-info-protection-icon {
     height: 18px;
     width: 18px;
 }
@@ -14,21 +18,15 @@
 .page-info-protection-icon {
     display: block;
     flex-shrink: 0;
-    background-color: var(--theme-text-color, var(--color-base, #202122));
+    background-color: var(--moe-text-color, currentColor);
     mask-image: url("/resources/lib/ooui/themes/wikimediaui/images/icons/lock.svg");
     mask-repeat: no-repeat;
     mask-position: center;
     mask-size: contain;
 }
 
-.vector-menu-content-list .page-info-container {
-    padding-right: .5rem;
-}
-
-.vector-menu-content-list .page-info-container#mgp-pageinfo > * {
+.skin-vector-2022 .page-info-protection.cdx-button {
     cursor: default;
-    padding-left: .25rem;
-    padding-right: .25rem;
 }
 
 #pagetools-desktop-container .edit-button-group,

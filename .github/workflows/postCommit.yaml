@@ -8,6 +8,7 @@ on:
       - "!scripts/detectHardcodedOutdatedNPMPackages/*.js"
       - "!scripts/detectHardcodedOutdatedNPMPackages/*.yaml"
       - "!scripts/autoAssign/*.js"
+      - tests/gadgets/**/*.js
       - src/**/*.js
       - src/**/*.css
       - src/**/*.json
@@ -15,6 +16,8 @@ on:
       - src/**/definition.yaml
       - src/gadgets/Gadgets-definition-list.yaml
       - packages/**
+      - widgets/**
+      - tsconfig.widgets.json
       - .github/workflows/postCommit.yaml
       - .vscode/json-schemas/gadget-definition.json
       - .vscode/json-schemas/gadget-definition-per-site.json
@@ -35,6 +38,7 @@ on:
       - "!scripts/detectHardcodedOutdatedNPMPackages/*.js"
       - "!scripts/detectHardcodedOutdatedNPMPackages/*.yaml"
       - "!scripts/autoAssign/*.js"
+      - tests/gadgets/**/*.js
       - src/**/*.js
       - src/**/*.css
       - src/**/*.json
@@ -42,6 +46,8 @@ on:
       - src/**/definition.yaml
       - src/gadgets/Gadgets-definition-list.yaml
       - packages/**
+      - widgets/**
+      - tsconfig.widgets.json
       - .github/workflows/postCommit.yaml
       - .vscode/json-schemas/gadget-definition.json
       - .vscode/json-schemas/gadget-definition-per-site.json
@@ -86,13 +92,13 @@ jobs:
         with:
           show-progress: false
       - name: Use Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: lts/*
           check-latest: true
           cache: npm
       - name: Installing the dependencies
-        uses: AnnAngela/cached_node-modules@v6.0.1
+        uses: AnnAngela/cached_node-modules@v7.0.0
       - name: If needs to skip, skip now
         run: node scripts/skip/index.js
         id: skip
@@ -110,17 +116,17 @@ jobs:
           fetch-depth: 0
           show-progress: false
       - name: Use Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: lts/*
           check-latest: true
           cache: npm
       - name: Installing the dependencies
-        uses: AnnAngela/cached_node-modules@v6.0.1
+        uses: AnnAngela/cached_node-modules@v7.0.0
       - name: Git config
         run: node scripts/postCommit/prepareGit.js
       - name: Expose GitHub Runtime
-        uses: crazy-max/ghaction-github-runtime@v4.0.0
+        uses: crazy-max/ghaction-github-runtime@v4.1.0
       - name: Gadgets-definition Generator
         run: node scripts/generateGadgetsDefinition/index.js
       - name: Conventional Commits scopes generator
@@ -149,13 +155,13 @@ jobs:
         with:
           show-progress: false
       - name: Use Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: lts/*
           check-latest: true
           cache: npm
       - name: Installing the dependencies
-        uses: AnnAngela/cached_node-modules@v6.0.1
+        uses: AnnAngela/cached_node-modules@v7.0.0
       - name: Reload the linter cache
         uses: actions/cache@v6.1.0
         with:
@@ -186,6 +192,8 @@ jobs:
         run: npm run test:tsc
       - name: Run unit test
         run: npm run test:unit
+      - name: Build and validate widgets
+        run: npm run test:widgets && npm run test:tsc:widgets && npm run build:widgets
       # 产物不入库后由构建链生成：先在本检出内生成到 dist/_generated，
       # package:test 的幂等对比与 postcss 产物检查才有输入。
       # 本 job 无 git 身份（prepareGit 仅 postCommit job 执行）且权限只读，
@@ -211,13 +219,13 @@ jobs:
         with:
           show-progress: false
       - name: Use Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: lts/*
           check-latest: true
           cache: npm
       - name: Installing the dependencies
-        uses: AnnAngela/cached_node-modules@v6.0.1
+        uses: AnnAngela/cached_node-modules@v7.0.0
       - name: Comment the failure to the relative pull request
         run: node scripts/postCommit/commentOnPrFailure.js
         env:
@@ -234,13 +242,13 @@ jobs:
         with:
           show-progress: false
       - name: Use Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: lts/*
           check-latest: true
           cache: npm
       - name: Installing the dependencies
-        uses: AnnAngela/cached_node-modules@v6.0.1
+        uses: AnnAngela/cached_node-modules@v7.0.0
       - name: Fire the webhook of AnnAngela's server
         run: node scripts/fireWebhook/index.js
         env:
