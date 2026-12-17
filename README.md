@@ -22,8 +22,8 @@
 - [`.vscode/settings.json`](.vscode/settings.json) 用来保存 Conventional Commits（约定式提交）所需 scope（作用域）信息；
 - [`scripts`](scripts) 文件夹用以保存流程所需代码，其中：
   - [`scripts/postCommit/prepareGit.js`](scripts/postCommit/prepareGit.js) 用来准备 Github Actions 上的 git 环境，自动生成 author 和 committer 的相关信息；
-  - [`scripts/browserify/index.js`](scripts/browserify/index.js) 用来通过 [browserify](https://browserify.org/) 库导入来自 npm 的代码，其目标在 [`scripts/browserify/targets.yaml`](scripts/browserify/targets.yaml) 中定义；
-  - [`scripts/prefetch/index.js`](scripts/prefetch/index.js) 用来导入来自指定页面的代码，其目标在 [`scripts/prefetch/targets.yaml`](scripts/prefetch/targets.yaml) 中定义；
+  - [`scripts/browserify/index.js`](scripts/browserify/index.js) 用来通过 [browserify](https://browserify.org/) 库导入来自 npm 的代码，其目标在 [`scripts/browserify/targets.yaml`](scripts/browserify/targets.yaml) 中定义，字段说明与当前目标列表见 [`scripts/browserify/README.md`](scripts/browserify/README.md)；
+  - [`scripts/vendor/index.js`](scripts/vendor/index.js) 用来把 npm 包里的发行文件原样复制为构建产物，其目标在 [`scripts/vendor/targets.yaml`](scripts/vendor/targets.yaml) 中定义，字段说明与当前条目列表见 [`scripts/vendor/README.md`](scripts/vendor/README.md)；
   - [`scripts/generateGadgetsDefinition/index.js`](scripts/generateGadgetsDefinition/index.js) 用来自动补全小工具列表，当发现新增小工具时，该代码会自动将对应小工具插入到 [`src/gadgets/Gadgets-definition-list.yaml`](src/gadgets/Gadgets-definition-list.yaml) 的响应列表的末尾；
   - [`scripts/generateConventionalCommitsScopes/index.js`](scripts/generateConventionalCommitsScopes/index.js) 用来自动配置 Conventional Commits（约定式提交）所需 scope（作用域）信息；
   - [`scripts/postCommit/linguist-generated.js`](scripts/postCommit/linguist-generated.js) 用来自动生成 [`.gitattributes`](.gitattributes) 以告知 Github 如何区分代码是否自动生成；
@@ -71,9 +71,13 @@
 - `npm ci` 按 [`package-lock.json`](package-lock.json) 安装依赖，registry 由 [`.npmrc`](.npmrc) 固定为官方源
 - `npm run build:widgets` 打包 [`widgets/`](widgets) 下的 Widget，产物写入 Git 忽略的 `dist/widgets/`。整库 `npm run build` 也会执行这一步。
   - `widgets/<站点>/<名称>/readme.wiki` 只写 Widget 页面上的说明。构建器将说明放入 `<noinclude>`，在 `<includeonly>` 中只输出带去重条件的脚本和样式。需要在调用处显示的 HTML 写在调用 Widget 的模板中。目录名决定 `Widget:<名称>` 的页名。
+  - 说明先写 `Purpose:`（允许多行），再写一段 `For:` 或 `Only for:` 的 wikitext 列表，每项一行。之后可留空行接用法、作者和许可。
+  - `For:` 列调用方的 `Template:` 或 `MediaWiki:` 链接，不限制模板被嵌入的最终页面。其他直接调用用 `Only for:`，例如 `* [[页面名]]`，按本站规范化后的页面标题精确匹配，不依赖页面 ID，也不跟随重定向。子页面也须逐条列出，不支持前缀匹配。
+  - 构建会检查格式并给 `Only for:` 产物生成实际页面检查，命中任一页面才执行脚本或注入样式。部署范围由各站点的部署目录决定，不在运行时检查域名。这不是编辑权限检查。
+  - 尚未按规则拆分的原始页面放在 `widgets/legacy/`，不参与构建。
   - 页面样式入口为 `style.css`。脚本入口使用 `script.js` 或 `script.mjs`，二选一。入口均可省略，`.mjs` 会生成模块脚本标签。
   - 由脚本注入的 CSS 可以拆成多份。`script.css` 对应字符串或模板字面量中的 `/* WIDGET:JS-CSS */`，`script.dialog.css` 等具名文件对应 `/* WIDGET:JS-CSS:dialog */`。每份文件对应一个占位符，样式仍由原来的调用注入。
-  - JavaScript 经过 esbuild 打包为 ES2020，再用仓库的 Terser 配置压缩。普通 `<script>` 的打包入口有独立作用域。CSS 使用仓库的 PostCSS 配置。
+  - JavaScript 经过 Rolldown 打包为 ES2020，再用仓库的 Terser 配置压缩。普通 `<script>` 的打包入口有独立作用域。CSS 使用仓库的 PostCSS 配置。
   - Commons 原样复用 zh 时，用 Git 跟踪相对目录符号链接，例如 `widgets/commons/BatchEdit` 指向 `../zh/BatchEdit`。Git for Windows 以 `core.symlinks=false` 检出时，构建器也识别 Git 写出的链接目标文本。Commons 有自己的 `readme.wiki` 时，若目录没有 JS/CSS 且 zh 有同名 Widget，构建器会取得 zh 的 JS/CSS 并和 Commons 的说明组装。
   - `npm run test:tsc:widgets` 使用独立的 TypeScript 项目，只检查类型，`npm test` 也会执行这项检查。新 JS 可用 `// @ts-check` 启用类型检查。
 - `npm run build` 手动编译全部（CSS、JS 和 Widget）源码

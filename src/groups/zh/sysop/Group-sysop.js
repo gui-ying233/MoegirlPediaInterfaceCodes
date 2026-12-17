@@ -35,7 +35,12 @@
             });
             if ($(".AbuseFilterNeedHidden")[0]) {
                 mw.loader.addStyleTag("body.AbuseFilterHidden .AbuseFilterNeedHidden { display: none; } ");
-                const lastStatus = localStorage.getItem("AnnTools-abuseLog-hidden") === "true";
+                let lastStatus = false;
+                try {
+                    lastStatus = localStorage.getItem("AnnTools-abuseLog-hidden") === "true";
+                } catch (error) {
+                    console.error("[Group-sysop] 读取滥用日志显隐偏好失败", error);
+                }
                 const body = $("body");
                 const input = $("<input/>", {
                     val: lastStatus ? "显示" : "隐藏",
@@ -45,14 +50,14 @@
                 });
                 input.on({
                     click: () => {
-                        if ($("body").hasClass("AbuseFilterHidden")) {
-                            input.val("隐藏");
-                            localStorage.getItem("AnnTools-abuseLog-hidden", "false");
-                        } else {
-                            input.val("显示");
-                            localStorage.getItem("AnnTools-abuseLog-hidden", "true");
+                        const hidden = !body.hasClass("AbuseFilterHidden");
+                        input.val(hidden ? "显示" : "隐藏");
+                        body.toggleClass("AbuseFilterHidden", hidden);
+                        try {
+                            localStorage.setItem("AnnTools-abuseLog-hidden", String(hidden));
+                        } catch (error) {
+                            console.error("[Group-sysop] 保存滥用日志显隐偏好失败", error);
                         }
-                        body.toggleClass("AbuseFilterHidden");
                     },
                 });
                 $('form[action="/Special:%E6%BB%A5%E7%94%A8%E6%97%A5%E5%BF%97"] > fieldset').append("<p/>").find("p").append($("<span/>", {
@@ -121,17 +126,25 @@
     // 授权巡查默认15天，机器用户授权增加预置时间选项，手确默认7天
     if (mw.config.get("wgCanonicalSpecialPageName") === "Userrights") {
         const wpExpiryPatroller = document.querySelector("#mw-input-wpExpiry-patroller");
-        if (wpExpiryPatroller && !document.getElementById("wpGroup-patroller").checked) {
-            Array.from(wpExpiryPatroller.options).filter((ele) => ele.value === "1 week")[0].after(new Option("15天", "15 days"));
-            wpExpiryPatroller.value = "15 days";
+        const patrollerCheckbox = document.getElementById("wpGroup-patroller");
+        if (wpExpiryPatroller && patrollerCheckbox && !patrollerCheckbox.checked) {
+            const oneWeek = Array.from(wpExpiryPatroller.options ?? []).find((ele) => ele.value === "1 week");
+            if (oneWeek) {
+                oneWeek.after(new Option("15天", "15 days"));
+                wpExpiryPatroller.value = "15 days";
+            }
         }
         const wpExpiryFlood = document.querySelector("#mw-input-wpExpiry-flood");
         if (wpExpiryFlood) {
-            Array.from(wpExpiryFlood.options).filter((ele) => ele.value === "1 day")[0].before(new Option("2小时", "2 hours"), new Option("6小时", "6 hours"), new Option("12小时", "12 hours"));
+            const oneDay = Array.from(wpExpiryFlood.options ?? []).find((ele) => ele.value === "1 day");
+            oneDay?.before(new Option("2小时", "2 hours"), new Option("6小时", "6 hours"), new Option("12小时", "12 hours"));
         }
         const wpExpiryManuallyConfirmed = document.querySelector("#mw-input-wpExpiry-manually-confirmed");
-        if (wpExpiryManuallyConfirmed && !document.getElementById("wpGroup-manually-confirmed").checked) {
-            wpExpiryManuallyConfirmed.value = "1 week";
+        const manuallyConfirmedCheckbox = document.getElementById("wpGroup-manually-confirmed");
+        if (wpExpiryManuallyConfirmed && manuallyConfirmedCheckbox && !manuallyConfirmedCheckbox.checked) {
+            if (Array.from(wpExpiryManuallyConfirmed.options ?? []).some((ele) => ele.value === "1 week")) {
+                wpExpiryManuallyConfirmed.value = "1 week";
+            }
         }
     }
     // 替换文本默认不勾选「通过Special:最近更改和监视列表通知这些编辑」

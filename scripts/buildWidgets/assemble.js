@@ -1,13 +1,15 @@
 import { parse } from "acorn";
-import { build } from "esbuild";
 import JSON5 from "json5";
 import { readFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import loadPostcssConfig from "postcss-load-config";
 import { minify } from "terser";
-import terserOptions from "../minification/options.js";
+import terserOptions from "#scripts/minification/options.js";
+import { browserBundleOptions, bundleWithRolldown } from "#modules/bundleWithRolldown.js";
+
+import { guardWidgetAssets, readWidgetScope } from "./readme.js";
 
 const scriptCssPattern = /^script(?:\.[A-Za-z][A-Za-z0-9_-]*)?\.css$/;
 const jsCssMarkerPattern = /\/\* WIDGET:JS-CSS(?::([A-Za-z][A-Za-z0-9_-]*))? \*\//;
@@ -34,17 +36,78 @@ if (!edition) {
 }
 const ecmaVersion = edition[1] === "6" ? 2015 : Number(edition[1]);
 
+// JavaScript is embedded in Widget wikitext after minification. Keep tags in
+// ordinary string literals invisible to the wiki parser without changing their value.
+const markupOpener = /\\*<(?=\/?[a-z][a-z0-9:-]*(?:[\s/>]|$)|!--)/gi;
+const escapeLiteralMarkup = (source) => source.replace(markupOpener, (match) => {
+    // An odd number of backslashes means the '<' already uses an identity escape.
+    const slashes = match.length - 1;
+    return `${match.slice(0, slashes - slashes % 2)}\\x3c`;
+});
+
+const protectScriptMarkup = (code, ast) => {
+    const edits = [];
+    const visit = (node, parent) => {
+        if (!node || typeof node !== "object") {
+            return;
+        }
+        if (Array.isArray(node)) {
+            for (const child of node) {
+                visit(child, parent);
+            }
+            return;
+        }
+        const replace = ({ start, end }, tagged = false) => {
+            const raw = code.slice(start, end);
+            const escaped = escapeLiteralMarkup(raw);
+            if (raw !== escaped) {
+                if (tagged) {
+                    throw new Error("Widget tags cannot appear in raw tagged-template segments; use a substitution");
+                }
+                edits.push({ start, end, escaped });
+            }
+        };
+        if (node.type === "Literal" && typeof node.value === "string") {
+            replace(node);
+        } else if (node.type === "TemplateLiteral") {
+            const tagged = parent?.type === "TaggedTemplateExpression" && parent.quasi === node;
+            for (const quasi of node.quasis) {
+                replace(quasi, tagged);
+            }
+            visit(node.expressions, node);
+            return;
+        }
+        for (const [key, child] of Object.entries(node)) {
+            if (key !== "type" && key !== "start" && key !== "end") {
+                visit(child, node);
+            }
+        }
+    };
+    visit(ast, null);
+    let result = code;
+    for (const { start, end, escaped } of edits.sort((a, b) => b.start - a.start)) {
+        result = result.slice(0, start) + escaped + result.slice(end);
+    }
+    return result;
+};
+
 const compileScript = async (source, path, module) => {
-    const { outputFiles } = await build({
-        stdin: { contents: source, sourcefile: basename(path), resolveDir: dirname(path) },
-        bundle: true,
-        format: module ? "esm" : "iife",
+    // 使用实际路径作为内存入口，保留相对导入的解析及 CSS 占位符注入。
+    const entry = resolve(path).replaceAll("\\", "/");
+    const outputs = await bundleWithRolldown(browserBundleOptions({
+        input: { widget: entry },
         target: `es${ecmaVersion}`,
-        charset: "utf8",
-        minifySyntax: true,
-        write: false,
-    });
-    const { code } = await minify(outputFiles[0].text, {
+        plugins: [{
+            name: "widget-entry",
+            resolveId: (id, _importer, { isEntry }) => isEntry && id === entry ? entry : null,
+            load: (id) => id === entry ? source : null,
+        }],
+    }), { format: module ? "esm" : "iife" });
+    const script = outputs.get("widget.js");
+    if (outputs.size !== 1 || script === undefined) {
+        throw new Error(`Expected only Widget JavaScript in ${path}; got ${Array.from(outputs.keys()).join(", ")}`);
+    }
+    const { code } = await minify(script, {
         ...terserOptions,
         ecma: ecmaVersion,
         compress: { ...terserOptions.compress, ecma: ecmaVersion, module },
@@ -52,8 +115,8 @@ const compileScript = async (source, path, module) => {
         mangle: { ...terserOptions.mangle, module },
         module,
     });
-    parse(code, { ecmaVersion, sourceType: module ? "module" : "script" });
-    return code;
+    const ast = parse(code, { ecmaVersion, sourceType: module ? "module" : "script" });
+    return protectScriptMarkup(code, ast);
 };
 
 const isStringRawTag = (tag) => tag?.type === "MemberExpression"
@@ -142,12 +205,28 @@ export const assembleWidget = async ({ name, readme, sources, directory }) => {
     if (includeTagPattern.test(readme)) {
         throw new Error("Widget inclusion tags are generated by the build");
     }
+    if (readme.includes("<!--{") || /<\/?(?:script|style)\b/i.test(readme)) {
+        throw new Error("Widget documentation cannot contain Smarty or inline assets");
+    }
     const files = new Map(sources);
     if (files.has("script.js") && files.has("script.mjs")) {
         throw new Error("Use either script.js or script.mjs as the Widget script entry");
     }
+    const scope = readWidgetScope(readme);
+    if (scope && files.has("script.mjs")) {
+        throw new Error("Only for: use a classic script entry so the guard runs before any code");
+    }
     const scriptEntry = files.has("script.mjs") ? "script.mjs" : "script.js";
-    const script = await injectScriptCss(files.get(scriptEntry) ?? "", files, directory, scriptEntry === "script.mjs");
+    let script = await injectScriptCss(files.get(scriptEntry) ?? "", files, directory, scriptEntry === "script.mjs");
+    if (scope && (files.has("style.css") || files.has(scriptEntry))) {
+        const css = files.has("style.css") ? await compileCss(files.get("style.css"), join(directory, "style.css")) : "";
+        if (css.toLowerCase().includes("</style") || includeTagPattern.test(css) || css.includes("<!--{")) {
+            throw new Error("Unexpected markup boundary in style.css");
+        }
+        files.delete("style.css");
+        files.set(scriptEntry, "");
+        script = guardWidgetAssets({ name, scope, css, script });
+    }
     const assets = await Promise.all(["style.css", scriptEntry].filter((filename) => files.has(filename)).map(async (filename) => {
         const isCss = filename === "style.css";
         const module = filename === "script.mjs";

@@ -4,7 +4,6 @@ type SiteConfig = Pick<ReturnType<typeof mw.config.get>, "wgAction"
     | "wgArticlePath"
     | "wgCanonicalSpecialPageName"
     | "wgCurRevisionId"
-    | "wgDBname"
     | "wgFormattedNamespaces"
     | "wgIsArticle"
     | "wgNamespaceIds"
@@ -70,6 +69,10 @@ interface ApiQuery {
     userinfo?: {
         options?: Record<string, string | number>;
     };
+    normalized?: {
+        from: string;
+        to: string;
+    }[];
     converted?: {
         from: string;
         to: string;

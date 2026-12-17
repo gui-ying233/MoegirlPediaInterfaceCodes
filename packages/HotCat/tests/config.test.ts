@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { HC } from "../src/config/hotcat.ts";
-import { applyLocalization } from "../src/config/i18n.ts";
-import { site } from "../src/runtime.ts";
-import { initialize } from "../src/core/initialize.ts";
-import { suggestionConfigs } from "../src/api/suggestions.ts";
+import { HC } from "#packages/HotCat/src/config/hotcat.ts";
+import { applyLocalization } from "#packages/HotCat/src/config/i18n.ts";
+import { site } from "#packages/HotCat/src/runtime.ts";
+import { initialize } from "#packages/HotCat/src/core/initialize.ts";
+import { suggestionConfigs } from "#packages/HotCat/src/api/suggestions.ts";
 import { resetSite } from "./helpers/site.ts";
 
 beforeEach(() => {
@@ -176,13 +176,14 @@ describe("initialize：window 覆盖与边界", () => {
 });
 
 describe("initialize：changeTag 分支", () => {
-    it("非 commons 站点无配置时清空 changeTag", () => {
+    it("无配置时清空 changeTag", () => {
         HC.changeTag = "HotCat";
         initialize();
         expect(HC.changeTag).toBe("");
     });
 
-    it("JSconfig 配置的 changeTag 会保留", () => {
+    it.each(["zhmoegirl", "commonsmoegirl", "commonswiki"])("wgDBname 为 %s 时仍使用 JSconfig 的 HotCatChangeTag", (wgDBname) => {
+        Object.assign(site.conf, { wgDBname });
         window.JSconfig = { keys: { HotCatChangeTag: "HC" } };
         initialize();
         expect(HC.changeTag).toBe("HC");

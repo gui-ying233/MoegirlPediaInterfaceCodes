@@ -70,6 +70,7 @@ $(() => {
                 super(config);
 
                 this.storage = config.data.storage;
+                this.moves = new Map();
             }
             initialize() {
                 // Parent method
@@ -184,12 +185,22 @@ $(() => {
                         if (!this.target) {
                             throw new OO.ui.Error(wgULS("请填写目标页面", "請填寫目標頁面"));
                         }
-                        if (this.target === wgPageName) {
+                        // 先经 mw.Title 规范化再判定：手输「萌娘百科 talk:…」（空格而非下划线）、
+                        // 命名空间别名或繁简差异都会绕过纯字符串比较，导致对当前页自我移动
+                        const targetTitle = mw.Title.newFromText(this.target);
+                        if (!targetTitle) {
+                            throw new OO.ui.Error(wgULS("目标页面不是有效标题", "目標頁面不是有效標題"));
+                        }
+                        if (targetTitle.getFragment() !== null) {
+                            throw new OO.ui.Error(wgULS("目标页面不得包含锚点", "目標頁面不得包含錨點"));
+                        }
+                        if (targetTitle.getPrefixedDb() === mw.Title.newFromText(wgPageName)?.getPrefixedDb()) {
                             throw new OO.ui.Error(wgULS("目标页面不得与当前页面相同", "目標頁面不得與當前頁面相同"));
                         }
-                        if (!/talk|[讨討][论論]|[对對][话話]/i.test(this.target)) {
+                        if (!targetTitle.isTalkPage()) {
                             throw new OO.ui.Error(wgULS("目标页面必须为讨论页面", "目標頁面必須為討論頁面"));
                         }
+                        this.target = targetTitle.getPrefixedText();
                         try {
                             await this.doMove();
                             this.close({ action });
@@ -201,7 +212,7 @@ $(() => {
                             setTimeout(() => location.reload(), 730);
                         } catch (e) {
                             console.error("[QuickMoveThread] Error:", e);
-                            throw new OO.ui.Error(e);
+                            throw new OO.ui.Error(e instanceof Error ? e.message : e);
                         }
                     })()).promise(), this);
                 }
@@ -210,18 +221,31 @@ $(() => {
             }
             async doMove() {
                 const api = new mw.Api();
+                const { section, anchor, target } = this;
+                // 兜底：入口注入与提交之间 data.section 可能缺失，section=0 会被 MediaWiki 当作首段，
+                // 把正文当讨论串搬走，因此这里再断言一次
+                if (!Number.isInteger(section) || section <= 0) {
+                    throw new Error(wgULS("无法确定章节编号，已中止移动", "無法確定章節編號，已中止移動"));
+                }
+                const checkPreviousMove = () => {
+                    const previous = this.moves.get(section);
+                    if (previous) {
+                        throw new Error(previous);
+                    }
+                };
+                checkPreviousMove();
                 // 摘要链接与模板参数需按各自解析链路转义（两个转义函数的注释说明了分层机制）
-                const fromAnchor = `${wgPageName}#${escapeAnchorForSummaryLink(this.anchor)}`;
-                const toAnchor = `${this.target}#${escapeAnchorForSummaryLink(this.anchor)}`;
-                const fromAnchorEscaped = `${wgPageName}#${escapeAnchorForTemplateParam(this.anchor)}`;
-                const toAnchorEscaped = `${this.target}#${escapeAnchorForTemplateParam(this.anchor)}`;
+                const fromAnchor = `${wgPageName}#${escapeAnchorForSummaryLink(anchor)}`;
+                const toAnchor = `${target}#${escapeAnchorForSummaryLink(anchor)}`;
+                const fromAnchorEscaped = `${wgPageName}#${escapeAnchorForTemplateParam(anchor)}`;
+                const toAnchorEscaped = `${target}#${escapeAnchorForTemplateParam(anchor)}`;
 
                 const { wikitext, revid } = (await api.get({
                     action: "parse",
                     assertuser: wgUserName,
                     page: wgPageName,
                     prop: "wikitext|revid",
-                    section: this.section,
+                    section,
                 })).parse;
                 // 渲染后页面已被编辑：按钮注入时的 section 编号与锚点基于 wgRevisionId 的渲染，
                 // 与当前修订不一致时直接中止，在复制到目标页之前拦截（baserevid 只覆盖解析→替换段）
@@ -231,38 +255,95 @@ $(() => {
                 let original = wikitext["*"];
                 // 行尾锚定的惰性匹配：支持含 = 或内部 == 的标题（如 {{tl|1=a==b}}），避免在
                 // 标题内首个 == 处截断；两侧 * 与 [ \t]*$ 剥离定界空白
-                const rawTitle = original.match(/^== *(.*?) *==[ \t]*$/m)?.[1] || this.anchor;
+                const rawTitle = original.match(/^== *(.*?) *==[ \t]*$/m)?.[1] || anchor;
                 // 剥离标题行：greedy 回溯到行内最后一个 ==，与上面的提取口径一致
                 original = original.replace(/^==.*==/, "").trim();
                 original = `{{movedfrom|1=${fromAnchorEscaped}}}\n\n${original}`;
 
+                // 请求发出后即保留状态；网络错误不代表目标页未保存。
+                checkPreviousMove();
+                const needsVerification = wgULS(
+                    `无法确认「${target}」是否已保存此讨论串。请检查目标页和原页面，不要直接重试移动。`,
+                    `無法確認「${target}」是否已儲存此討論串。請檢查目標頁和原頁面，不要直接重試移動。`,
+                );
+                this.moves.set(section, needsVerification);
                 // Move to target
                 console.log("[QuickMoveThread] Moving thread to target page");
-                await api.postWithToken("csrf", {
+                const destinationEdit = await api.postWithToken("csrf", {
                     action: "edit",
                     assertuser: wgUserName,
-                    title: this.target,
+                    title: target,
                     section: "new",
                     sectiontitle: rawTitle,
                     text: original,
-                    summary: `/* ${this.anchor} */ 移动讨论串自[[${fromAnchor}]] !nobot!`,
+                    summary: `/* ${anchor} */ 移动讨论串自[[${fromAnchor}]] !nobot!`,
                     tags: "Automation tool",
+                }).catch((error) => {
+                    // 仅对明确拒绝写入的 API 错误放行重试，不把超时等当成未保存。
+                    if ([
+                        "editconflict",
+                        "protectedpage",
+                        "permissiondenied",
+                        "abusefilter-disallowed",
+                        "abusefilter-warning",
+                        "cantcreate",
+                        "noedit",
+                        "writeapidenied",
+                        "invalidtitle",
+                        "spamdetected",
+                        "blocked",
+                        "ratelimited",
+                    ].includes(error)) {
+                        this.moves.delete(section);
+                        throw error;
+                    }
+                    console.error("[QuickMoveThread] Destination edit error:", error);
+                    throw new Error(needsVerification);
                 });
+                if (destinationEdit?.edit?.result === "Failure") {
+                    this.moves.delete(section);
+                    throw new Error(wgULS("目标页拒绝保存讨论串，原页面未更改。", "目標頁拒絕儲存討論串，原頁面未更改。"));
+                }
+                if (destinationEdit?.edit?.result !== "Success") {
+                    throw new Error(needsVerification);
+                }
+
+                const copyConfirmed = wgULS(
+                    `讨论串已复制到「${target}」，但无法确认原页面已完成更新。请检查两个页面，必要时手动处理原讨论串，不要再次移动。`,
+                    `討論串已複製到「${target}」，但無法確認原頁面已完成更新。請檢查兩個頁面，必要時手動處理原討論串，不要再次移動。`,
+                );
+
+                this.moves.set(section, copyConfirmed);
 
                 // Remove original
                 console.log("[QuickMoveThread] Removing original thread");
-                await api.postWithToken("csrf", {
+                const sourceEdit = await api.postWithToken("csrf", {
                     action: "edit",
                     assertuser: wgUserName,
                     title: wgPageName,
-                    section: this.section,
+                    section,
                     // 乐观锁：解析与替换之间页面被他人编辑（含其他章节）时以 editconflict 失败，
                     // 避免旧编号 section 替换到错误的讨论串；目标页编辑为追加语义，无位移风险，不加锁
                     baserevid: revid,
                     text: `== ${rawTitle} ==\n{{movedto|1=${toAnchorEscaped}}}`,
-                    summary: `/* ${this.anchor} */ 移动讨论串至[[${toAnchor}]] !nobot!`,
+                    summary: `/* ${anchor} */ 移动讨论串至[[${toAnchor}]] !nobot!`,
                     tags: "Automation tool",
+                }).catch((error) => {
+                    let message = copyConfirmed;
+                    if (error === "editconflict") {
+                        message = wgULS(
+                            `讨论串已复制到「${target}」，但因编辑冲突未能更新原页面。请检查两个页面后手动处理原讨论串，不要再次移动。`,
+                            `討論串已複製到「${target}」，但因編輯衝突未能更新原頁面。請檢查兩個頁面後手動處理原討論串，不要再次移動。`,
+                        );
+                        this.moves.set(section, message);
+                    }
+                    console.error("[QuickMoveThread] Source edit error:", error);
+                    throw new Error(message);
                 });
+                if (sourceEdit?.edit?.result !== "Success") {
+                    throw new Error(copyConfirmed);
+                }
+                this.moves.set(section, wgULS("此讨论串已移动，请刷新页面。", "此討論串已移動，請重新整理頁面。"));
             }
         }
 
@@ -282,8 +363,17 @@ $(() => {
                 if (!$ele.find(".mw-editsection")[0] || $ele.find(".lr-qmt-link")[0] || $ele.next(".movedToNotice, .movedFromNotice, .saveNotice")[0]) {
                     return;
                 }
-                const section = +new URL($ele.find('.mw-editsection a[href*="action=edit"][href*="section="]').attr("href"), location.origin).searchParams.get("section");
                 const anchor = $(ele).attr("id");
+                const editHref = $ele.find('.mw-editsection a[href*="action=edit"][href*="section="]').attr("href");
+                // 链接缺失时 +null 会得到 0（首段），编号非法时得到 NaN，都会让移动落到错误的章节，
+                // 无法确定就宁可不显示入口
+                if (!anchor || !editHref) {
+                    return;
+                }
+                const section = +new URL(editHref, location.origin).searchParams.get("section");
+                if (!Number.isInteger(section) || section <= 0) {
+                    return;
+                }
                 const button = $("<a>").attr("href", "#").prop("draggable", false).addClass("lr-qmt-link").text(wgULS("移动", "移動")).on("click", (e) => {
                     e.preventDefault();
                     windowManager.openWindow(qmtDialog, { section, anchor });

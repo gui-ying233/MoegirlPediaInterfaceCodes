@@ -1,10 +1,10 @@
 import jQuery from "jquery";
 import { vi } from "vitest";
-import { HC } from "../../src/config/hotcat.ts";
-import { applyLocalization } from "../../src/config/i18n.ts";
-import { site, state } from "../../src/runtime.ts";
-import { initLocalization } from "../../src/wikitext/patterns.ts";
-import type { CommitForm, SiteConfig } from "../../src/types.ts";
+import { HC } from "#packages/HotCat/src/config/hotcat.ts";
+import { applyLocalization } from "#packages/HotCat/src/config/i18n.ts";
+import { site, state } from "#packages/HotCat/src/runtime.ts";
+import { initLocalization } from "#packages/HotCat/src/wikitext/patterns.ts";
+import type { CommitForm, SiteConfig } from "#packages/HotCat/src/types.ts";
 
 export const TEST_CONF: SiteConfig = {
     wgAction: "view",
@@ -12,7 +12,6 @@ export const TEST_CONF: SiteConfig = {
     wgArticlePath: "/wiki/$1",
     wgCanonicalSpecialPageName: false,
     wgCurRevisionId: 100,
-    wgDBname: "moegirl",
     skin: "moeskin",
     wgFormattedNamespaces: { 0: "", 2: "User", 10: "Template", 14: "Category" },
     wgIsArticle: true,
@@ -109,7 +108,6 @@ export const resetSite = (overrides: Partial<SiteConfig> = {}): void => {
 
     HC.capitalizePageNames = null;
     HC.shortcuts = null;
-    HC.template_categories = {};
     HC.capitalizePageNames = true;
     HC.listSize = 5;
     HC.suggestions = "combined";

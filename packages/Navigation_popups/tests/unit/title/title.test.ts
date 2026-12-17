@@ -3,8 +3,8 @@
 // 由 title 模块的可注入 wiki 状态承载——本文件的 fixtures 按 legacy init.ts 的
 // setTitleBase/setMainRegex/setRegexps/setMisc 公式，用 mockMw 的萌百站形态构造。
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { MockMw } from "../../helpers/mockMw.ts";
-import { installMw } from "../../helpers/mockMw.ts";
+import type { MockMw } from "#packages/Navigation_popups/tests/helpers/mockMw.ts";
+import { installMw } from "#packages/Navigation_popups/tests/helpers/mockMw.ts";
 import {
     Stringwrapper,
     Title,
@@ -19,11 +19,11 @@ import {
     safeDecodeURI,
     stubCount,
     wiki,
-} from "../../../src/title/title.ts";
-import * as nsModuleRef from "../../../src/title/namespaces.ts";
+} from "#packages/Navigation_popups/src/title/title.ts";
+import * as nsModuleRef from "#packages/Navigation_popups/src/title/namespaces.ts";
 
-import type * as TitleModuleNs from "../../../src/title/title.ts";
-import type * as NamespacesModuleNs from "../../../src/title/namespaces.ts";
+import type * as TitleModuleNs from "#packages/Navigation_popups/src/title/title.ts";
+import type * as NamespacesModuleNs from "#packages/Navigation_popups/src/title/namespaces.ts";
 
 type TitleModule = typeof TitleModuleNs;
 type NamespacesModule = typeof NamespacesModuleNs;
@@ -206,9 +206,15 @@ describe("Title toString / 锚点", () => {
         expect(new Title("Foo#.E4.B8.83").anchorString()).toBe("七");
     });
 
-    it("anchorString：畸形百分号序列解码失败时保留原样（try/catch 萌百定制）", () => {
-        // ".E4.B9" → "%E4%B9" 是不完整 UTF-8 序列，decodeURIComponent 抛出
-        expect(new Title("Foo#a.E4.B9").anchorString()).toBe("a%E4%B9");
+    it.each(["1.80", "1.89", "1.99"])("anchorString：保留字面版本号 %s", (anchor) => {
+        expect(new Title(`Foo#${anchor}`).anchorString()).toBe(anchor);
+    });
+
+    it("anchorString：展示保留畸形点编码，完整 legacy 回退维持百分号形式", () => {
+        const title = new Title("Foo#a.E4.B9");
+        expect(title.anchorString()).toBe("a.E4.B9");
+        expect(title.anchorString(true)).toBe("a%E4%B9");
+        expect(new Title("Foo#a.ED.A0.80").anchorString()).toBe("a.ED.A0.80");
     });
 
     it("urlAnchor：锚点不含模式字面量时原样返回（legacy 原样：模式以字符串形式传入）", () => {
@@ -747,8 +753,8 @@ describe("isPopupLink", () => {
 
     it("每次按当前容器判断 .nopopups，新插入或移动的链接也遵守", async () => {
         vi.resetModules();
-        const titleMod = await import("../../../src/title/title.ts");
-        const nsMod = await import("../../../src/title/namespaces.ts");
+        const titleMod = await import("#packages/Navigation_popups/src/title/title.ts");
+        const nsMod = await import("#packages/Navigation_popups/src/title/namespaces.ts");
         buildTitleWikiFixtures(globalThis.mw as unknown as MockMw, titleMod.wiki, nsMod);
         const first = anchor(`${TITLEBASE}Foo`);
         const span = document.createElement("span");
@@ -768,8 +774,8 @@ describe("isPopupLink", () => {
 
     it("popupOnlyArticleLinks=false 时 vector 菜单标题链排除", async () => {
         vi.resetModules();
-        const titleMod = await import("../../../src/title/title.ts");
-        const nsMod = await import("../../../src/title/namespaces.ts");
+        const titleMod = await import("#packages/Navigation_popups/src/title/title.ts");
+        const nsMod = await import("#packages/Navigation_popups/src/title/namespaces.ts");
         buildTitleWikiFixtures(globalThis.mw as unknown as MockMw, titleMod.wiki, nsMod);
         titleMod.wiki.getOption = (): unknown => false;
         const menu = document.createElement("div");

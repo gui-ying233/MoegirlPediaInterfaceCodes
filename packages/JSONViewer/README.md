@@ -1,6 +1,6 @@
 # JSONViewer
 
-[萌娘百科](https://zh.moegirl.org.cn/) [JSONViewer](https://zh.moegirl.org.cn/MediaWiki:Gadget-JSONViewer.js) 小工具（`Gadget-JSONViewer`）的源码包。源码为 TypeScript / TSX（`src/`），经 **esbuild** 打包为单文件产物。产物不进入仓库：部署机器人执行 `npm run build` 时构建到 `dist/`。
+[萌娘百科](https://zh.moegirl.org.cn/) [JSONViewer](https://zh.moegirl.org.cn/MediaWiki:Gadget-JSONViewer.js) 小工具（`Gadget-JSONViewer`）的源码包。源码为 TypeScript / TSX（`src/`），经 **Rolldown** 打包为单文件产物。产物不进入仓库：部署机器人执行 `npm run build` 时构建到 `dist/`。
 
 > [!NOTE]
 > **产物由源码编译生成。**
@@ -31,11 +31,11 @@ src/
 ├── JSONViewer.tsx      # 视图组件：订阅配置与皮肤暗色状态，渲染 react18-json-view
 ├── config.ts           # window 配置项的响应式存储（useSyncExternalStore 数据源）
 ├── theme.ts            # 皮肤暗色探测与订阅（moeskin color-mode / vector-2022 clientpref 类）
-├── source.ts           # 页面源码获取与 diff/oldid 参数解析
+├── source.ts           # 确定实际渲染的版本，并按版本号读取源码
 ├── index.css           # 本工具自有的布局样式
 └── env.d.ts            # CSS 副作用导入与构建期常量 __DEV__ 的声明
 tests/                  # vitest（jsdom），覆盖 config / theme / source
-scripts/build.js        # esbuild 构建（发布 / --watch dev / --check-idempotent 幂等）
+scripts/build.js        # Rolldown 构建（发布 / --watch dev / --check-idempotent 幂等）
 ```
 
 ## 构建
