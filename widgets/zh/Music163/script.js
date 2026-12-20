@@ -1,6 +1,6 @@
 "use strict";
 window.RLQ ||= [];
-window.RLQ.push([["ext.gadget.libOOUIDialog", "jquery"], () => {
+window.RLQ.push([["ext.gadget.libOOUIDialog", "jquery", "ext.gadget.site-lib"], () => {
     try {
         const types = ["playlist", "album", "song", "program", "djradio"];
         const placeholderToggle = (iframe) => {
@@ -50,7 +50,7 @@ window.RLQ.push([["ext.gadget.libOOUIDialog", "jquery"], () => {
                     heightType;
                 // 检测ID是否合法（纯数字），不合法则抛出异常。
                 if (!/^\d+$/.test(id)) {
-                    return self.css("color", "red").text("Error in widget:Music163: Invalid id.");
+                    return self.addClass("music163-error").text("Error in widget:Music163: Invalid id.");
                 }
                 // 检测宽度是否合法（纯数字、260 < width < 510），不合法则使用默认值。
                 if (isNaN(width) || width < 260 || width > 510) {
@@ -93,26 +93,12 @@ window.RLQ.push([["ext.gadget.libOOUIDialog", "jquery"], () => {
                 if (float !== "none") {
                     self.addClass(`float-${float}`);
                 }
-                self.empty().append(`<${"div"} class="subinfo"><${"a"} rel="nofollow noreferrer noopener" class="external text" href="https://music.163.com/#/${types[+type]}?id=${id}" target="_blank"><${"img"} src="https://s1.music.126.net/music.ico"></${"a"}><${"br"}>[<${"a"} href="javascript:void(0);" class="music163CopyrightNotice">版权提示</${"a"}>]</${"div"}>`).attr("title", `${title || that.title || `id ${id}`} - 网易云音乐`);
+                self.empty().append(`<${"div"} class="subinfo"><${"a"} rel="nofollow noreferrer noopener" class="external text" href="https://music.163.com/#/${types[+type]}?id=${id}" target="_blank"><${"img"} src="https://s1.music.126.net/music.ico"></${"a"}><${"br"}>[<${"a"} href="javascript:void(0);" class="music163CopyrightNotice">${wgULS("版权提示", "版權提示")}</${"a"}>]</${"div"}>`).attr("title", `${title || that.title || `id ${id}`} - 网易云音乐`);
                 const iframe = $("<iframe/>");
                 iframe.attr("data-src", `//music.163.com/outchain/player?type=${type}&id=${id}&auto=0&height=${heightType}`);
                 iframe.width(width).height(height);
-                const div = $("<div/>");
-                div.width(width).height(height).css({
-                    position: "absolute",
-                    top: "0",
-                    left: "0",
-                    "z-index": "99",
-                    display: "flex",
-                    "align-items": "center",
-                    background: "rgba(255, 255, 255, .37)",
-                });
-                const text = $("<div/>");
-                text.css({
-                    "text-align": "center",
-                    width: "100%",
-                }).text("正在加载中，若长时间空白则说明是网络问题……");
-                div.append(text).appendTo(self);
+                const div = $("<div/>").addClass("music163-loading-overlay").width(width).height(height)
+                    .text(wgULS("正在加载中，若长时间空白则说明是网络问题……", "正在載入中，若長時間空白則表示網路有問題……", null, null, "正在載入中，若長時間空白則表示網絡有問題……")).appendTo(self);
                 iframe.data({
                     placeholder: div,
                     displayFlag: true,
@@ -122,7 +108,10 @@ window.RLQ.push([["ext.gadget.libOOUIDialog", "jquery"], () => {
                     placeholderToggle(iframe);
                 });
                 self.find(".music163CopyrightNotice").on("click", () => {
-                    oouiDialog.alert("网易云音乐限制了部分版权音乐的站外播放功能，如果您发现播放器无法显示或播放歌曲，则说明该歌曲被限制站外播放。<br>此时我们建议点击播放器右侧网易云音乐图标，跳转到歌曲页面欣赏。");
+                    oouiDialog.alert(wgULS(
+                        "网易云音乐限制了部分版权音乐的站外播放功能，如果您发现播放器无法显示或播放歌曲，则说明该歌曲被限制站外播放。<br>此时我们建议点击播放器右侧网易云音乐图标，跳转到歌曲页面欣赏。",
+                        "網易雲音樂限制了部分版權音樂的站外播放功能，如果您發現播放器無法顯示或播放歌曲，則表示該歌曲被限制站外播放。<br>此時建議點擊播放器右側的網易雲音樂圖示，前往歌曲頁面欣賞。",
+                    ));
                 });
                 lazyLoadObserver.observe(iframe[0]);
             });
@@ -132,7 +121,7 @@ window.RLQ.push([["ext.gadget.libOOUIDialog", "jquery"], () => {
         $(window).on("load", run);
     } catch (e) {
         // eslint-disable-next-line prefer-template
-        oouiDialog.alert($("<di" + "v>").text("Music163模板执行出现问题，请复制以下内容并在提问求助区处粘贴寻求帮助：").append($("<pr" + "e>").text("wgPageName: " + mw.config.get("wgPageName") + "\n" + "wgArticleId: " + mw.config.get("wgArticleId") + "\n" + "wgRevisionId: " + mw.config.get("wgRevisionId") + "\n----\nUser Agent: " + navigator.userAgent + "\n----\n" + e + "\n" + e.stack.split("\n")[1].trim())), {
+        oouiDialog.alert($("<di" + "v>").text(wgULS("Music163模板执行出现问题，请复制以下内容并在提问求助区处粘贴寻求帮助：", "Music163模板執行出現問題，請複製以下內容並在提問求助區貼上以尋求協助：")).append($("<pr" + "e>").text("wgPageName: " + mw.config.get("wgPageName") + "\n" + "wgArticleId: " + mw.config.get("wgArticleId") + "\n" + "wgRevisionId: " + mw.config.get("wgRevisionId") + "\n----\nUser Agent: " + navigator.userAgent + "\n----\n" + e + "\n" + e.stack.split("\n")[1].trim())), {
             size: "medium",
         });
     }

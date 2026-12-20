@@ -28,12 +28,14 @@
   - [`scripts/generateConventionalCommitsScopes/index.js`](scripts/generateConventionalCommitsScopes/index.js) 用来自动配置 Conventional Commits（约定式提交）所需 scope（作用域）信息；
   - [`scripts/postCommit/linguist-generated.js`](scripts/postCommit/linguist-generated.js) 用来自动生成 [`.gitattributes`](.gitattributes) 以告知 Github 如何区分代码是否自动生成；
   - [`scripts/postCommit/push.js`](scripts/postCommit/push.js) 用来推送由 Github Actions 做出的更改；
-  - [`scripts/emailmapChecker/index.js`](scripts/emailmapChecker/index.js) 用来检查相关用户是否将其萌娘百科用户名和邮箱地址添加到 [`.mailmap`](.mailmap)，若当前环境为本地则检测 git 配置文件里的邮箱地址，若当前环境为 Github Actions 则检查相关 commits 的邮箱地址。
-  - [`scripts/minification/terser.js`](scripts/minification/terser.js) 用来使用 [Terser](https://) 对编译后的 JavaScript 代码进行压缩和优化，生成的文件会被放置在 `dist/` 文件夹下。
+  - [`scripts/emailmapChecker/index.js`](scripts/emailmapChecker/index.js) 用来检查相关用户是否将其萌娘百科用户名和邮箱地址添加到 [`.mailmap`](.mailmap)，若当前环境为本地则检测 git 配置文件里的邮箱地址，若当前环境为 Github Actions 则检查相关 commits 的邮箱地址；
+  - [`scripts/minification/terser.js`](scripts/minification/terser.js) 用来使用 [Terser](https://) 对编译后的 JavaScript 代码进行压缩和优化，生成的文件会被放置在 `dist/` 文件夹下；
+  - [`scripts/buildWidgets/index.js`](scripts/buildWidgets/index.js) 用来将 [`widgets`](widgets) 下的微件源码打包并生成站内页面到 `dist/widgets/`（页面组装与说明校验分别由 [`assemble.js`](scripts/buildWidgets/assemble.js) 和 [`readme.js`](scripts/buildWidgets/readme.js) 处理）。
 - 自动化工具的配置文件：
   - [`eslint.config.js`](eslint.config.js) 配置 eslint，由于所有 Javascript 代码都需经过编译，故其 `parserOptions.ecmaVersion` 被指定为 `latest` 以便充分利用最新标准；
   - [`tsconfig.json`](tsconfig.json) 配置 ts，用于编辑器；
   - [`tsconfig.production.json`](tsconfig.production.json) 配置 tsc，用于编译代码；
+  - [`tsconfig.widgets.json`](tsconfig.widgets.json) 配置 tsc，用于微件的类型检查；
   - [`.stylelintrc.yaml`](.stylelintrc.yaml) 配置 stylelint；
   - [`.postcssrc.yaml`](.postcssrc.yaml) 配置 postcss；
   - [`.npmrc`](.npmrc) 把 npm 的 registry 指定为官方源 `https://registry.npmjs.org/`，安装依赖时不再切换镜像源；
@@ -45,7 +47,8 @@
     - `definition.{站点代号}.yaml` （可选）保存小工具的站点配置，包括依赖项、所需权限等，在处理对应站点的配置文件时，将会在以覆盖方式合并到上述配置后生成配置文件，如 [`src/gadgets/HotCat/definition.commons.yaml`](src/gadgets/HotCat/definition.commons.yaml)；
     - `*.js` 和 `*.css` 为小工具代码，文件名为萌娘百科上对应页面的页面名；
   - [`src/groups`](src/groups) 以文件夹形式保存用户组级别代码，每一个文件夹都对应一个子站点，每一个站点文件夹的子文件夹对应一个用户组，里面包含 `*.js` 和 `*.css` 等代码，文件名为萌娘百科上对应页面的页面名；
-  - [`src/global`](src/global) 保存全站代码，每一个文件夹都对应一个站点，里面包含 `*.js` 和 `*.css` 等代码，文件名为萌娘百科上对应页面的页面名。
+  - [`src/global`](src/global) 保存全站代码，每一个文件夹都对应一个站点，里面包含 `*.js` 和 `*.css` 等代码，文件名为萌娘百科上对应页面的页面名；
+  - [`widgets`](widgets) 保存微件源码，按站点分子目录（`widgets/zh`、`widgets/commons`），每个微件为一个文件夹，包含说明文件 `readme.wiki`，以及可选的样式 `style.css`、脚本入口 `script.js` 或 `script.mjs` 和注入样式 `script.css` / `script.<名称>.css`。共享站直接复用中文站微件时，通过相对目录符号链接指向 `../zh/<名称>`。
 
 </details>
 
@@ -53,7 +56,7 @@
 
 - [小工具部分](src/gadgets)：通过 `definition.yaml` 的 `_sites` 属性指定站点；
   - 小工具的站点设置：通过文件名指定站点，参见上述架构详情的 `definition.{站点代号}.yaml` 部分；
-- [用户组代码](src/groups) 和 [全站代码](src/global)：通过文件夹名指定站点。
+- [用户组代码](src/groups)、[全站代码](src/global) 和 [微件代码](widgets)：通过文件夹名指定站点。
 
 ### 仓库 npm 脚本
 
@@ -76,6 +79,7 @@
   - 构建会检查格式并给 `Only for:` 产物生成实际页面检查，命中任一页面才执行脚本或注入样式。部署范围由各站点的部署目录决定，不在运行时检查域名。这不是编辑权限检查。
   - 尚未按规则拆分的原始页面放在 `widgets/legacy/`，不参与构建。
   - 页面样式入口为 `style.css`。脚本入口使用 `script.js` 或 `script.mjs`，二选一。入口均可省略，`.mjs` 会生成模块脚本标签。
+  - 如需兼容旧调用并显式选择原生模式，可同时提供 `mode.native.js` 和 `mode.native.css`，并保留 `script.js` 作为旧入口。只有 Widget 调用传入 `mode=native` 时才输出原生资源；缺省或其他值继续使用旧入口。同一页两种模式独立去重。此模式入口不与 `Only for:` 混用。
   - 由脚本注入的 CSS 可以拆成多份。`script.css` 对应字符串或模板字面量中的 `/* WIDGET:JS-CSS */`，`script.dialog.css` 等具名文件对应 `/* WIDGET:JS-CSS:dialog */`。每份文件对应一个占位符，样式仍由原来的调用注入。
   - JavaScript 经过 Rolldown 打包为 ES2020，再用仓库的 Terser 配置压缩。普通 `<script>` 的打包入口有独立作用域。CSS 使用仓库的 PostCSS 配置。
   - Commons 原样复用 zh 时，用 Git 跟踪相对目录符号链接，例如 `widgets/commons/BatchEdit` 指向 `../zh/BatchEdit`。Git for Windows 以 `core.symlinks=false` 检出时，构建器也识别 Git 写出的链接目标文本。Commons 有自己的 `readme.wiki` 时，若目录没有 JS/CSS 且 zh 有同名 Widget，构建器会取得 zh 的 JS/CSS 并和 Commons 的说明组装。

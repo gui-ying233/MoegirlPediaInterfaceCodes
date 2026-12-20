@@ -44,6 +44,7 @@
     - Searchbox-integration
     - mwPanel
     - moeskin-topbar
+    - vector-topbar
     - sidebarHidden
 
 - name: user
@@ -133,6 +134,7 @@
     - libDiscussionUtil
     - libRequestAnimationFrame
     - libStandardMessages
+    - libIframePlayer
     - edit
     - LocalObjectStorage
     - localforage
