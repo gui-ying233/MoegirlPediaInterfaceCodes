@@ -14,7 +14,7 @@ $(() => {
     const localSite = ["zh.moegirl.org.cn", "mzh.moegirl.org.cn"].includes(location.hostname) ? "zh" : "commons";
     const endpoints = { zh: "https://mzh.moegirl.org.cn/api.php", commons: "https://commons.moegirl.org.cn/api.php" };
     const siteNames = { zh: "中文站", commons: "共享站", merged: wgULS("两站合计", "兩站合計") };
-    const { wgUserName, libLocalizedNamespaces } = mw.config.get(["wgUserName", "libLocalizedNamespaces"]);
+    const { wgUserName, libLocalizedNamespaces, libLocalizedNamespacesBySite } = mw.config.get(["wgUserName", "libLocalizedNamespaces", "libLocalizedNamespacesBySite"]);
     const p = $('<div class="cdx-card" style="background-color:transparent;display:block"><span class="cdx-card__text"><span class="cdx-card__text__title"></span><span class="cdx-card__text__description"></span><div><button type="button" id="confirmQueryContributions" class="cdx-button cdx-button--action-progressive">中文站</button> <button type="button" id="queryCommonsContributions" class="cdx-button">共享站</button> <button type="button" id="queryMergedContributions" class="cdx-button"></button> <button type="button" id="cancelQueryContributions" class="cdx-button cdx-button--action-destructive">取消</button></div></span></div>').insertAfter("#mw-content-text > .mw-htmlform-ooui-wrapper");
     const controls = p.children().detach();
     controls.find(".cdx-card__text__title").text(wgULS("用户贡献分布", "使用者貢獻分布"));
@@ -24,21 +24,18 @@ $(() => {
     const readSite = async (site, loading) => {
         const local = site === localSite;
         const api = local ? localApi : new mw.ForeignApi(endpoints[site], options);
-        let namespaces = Object.fromEntries(Object.entries(libLocalizedNamespaces).map(([id, name]) => [id, { name }]));
         let rights;
         if (local) {
             rights = await mw.user.getRights();
         } else {
-            // 跨站时用目标站的权限和命名空间显示名称。
-            const { query: { namespaces: remoteNamespaces, userinfo } } = await api.get({
+            // 跨站只需获取目标站权限；命名空间显示名统一从 libStandardMessages 的站点表读取，旧版缓存回退到当前站点的名称表。
+            const { query: { userinfo } } = await api.get({
                 action: "query",
-                meta: "siteinfo|userinfo",
-                siprop: "namespaces",
+                meta: "userinfo",
                 uiprop: "rights",
                 assertuser: wgUserName,
                 formatversion: 2,
             });
-            namespaces = remoteNamespaces;
             rights = userinfo.rights;
         }
         const isPatrolViewable = rights.includes("patrol") || rights.includes("patrolmarks");
@@ -64,7 +61,7 @@ $(() => {
                 loading.append("…");
             }
         } while (continuation);
-        return { site, namespaces, api, isPatrolViewable, list };
+        return { site, api, isPatrolViewable, list };
     };
 
     const query = async (mode) => {
@@ -85,19 +82,20 @@ $(() => {
         const data = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
         const isPatrolViewable = data.every((site) => site.isPatrolViewable);
         const nslist = new Map();
-        const readNamespace = (namespaces, id) => {
-            const namespace = namespaces[id];
-            if (!nslist.has(id)) {
-                const name = id === 0 ? mw.msg("blanknamespace") : upperFirstCase(namespace?.name || String(id));
-                nslist.set(id, { id, name, count: 0, patrolled: 0, autopatrolled: 0, "new": 0, distinct: new Set() });
+        const readNamespace = (site, id) => {
+            const namespaces = libLocalizedNamespacesBySite?.[site] ?? libLocalizedNamespaces ?? {};
+            const name = id === 0 ? mw.msg("blanknamespace") : upperFirstCase(namespaces[id] || String(id));
+            const key = `${id}:${name}`;
+            if (!nslist.has(key)) {
+                nslist.set(key, { id, name, count: 0, patrolled: 0, autopatrolled: 0, "new": 0, distinct: new Set() });
             }
-            return nslist.get(id);
+            return nslist.get(key);
         };
         const globalInfo = { count: 0, patrolled: 0, autopatrolled: 0, "new": 0, distinct: new Set() };
-        for (const { site, namespaces, list } of data) {
+        for (const { site, list } of data) {
             globalInfo.count += list.length;
             for (const item of list) {
-                const stats = readNamespace(namespaces, item.ns);
+                const stats = readNamespace(site, item.ns);
                 stats.count++;
                 for (const flag of ["patrolled", "autopatrolled", "new"]) {
                     if (Reflect.has(item, flag)) {
@@ -139,11 +137,11 @@ $(() => {
                     // 中文站单查保留原来的 GitHub 统计；合并时单列，不计入两站的站内编辑。
                     if (!merged) {
                         if (interfaceCounts?.all) {
-                            readNamespace(chinese.namespaces, 8).count += interfaceCounts.all;
+                            readNamespace("zh", 8).count += interfaceCounts.all;
                         }
-                        const widgetNamespace = localSite === "zh" ? mw.config.get("wgNamespaceIds")?.widget : Number(Object.keys(chinese.namespaces).find((id) => chinese.namespaces[id].canonical?.toLowerCase() === "widget"));
+                        const widgetNamespace = mw.config.get("wgNamespaceIds")?.widget;
                         if (Number.isInteger(widgetNamespace) && widgetCounts?.all) {
-                            readNamespace(chinese.namespaces, widgetNamespace).count += widgetCounts.all;
+                            readNamespace("zh", widgetNamespace).count += widgetCounts.all;
                         }
                     }
                     githubEdits = {
@@ -223,8 +221,19 @@ $(() => {
                 console.error("[QueryContributions] 加载 ECharts 失败", error);
                 return;
             }
-            const chart = echarts.init(container);
+            const darkModeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+            const isDarkMode = () => {
+                const { classList } = document.documentElement;
+                return classList.contains("dark")
+                    || classList.contains("skin-theme-clientpref-night")
+                    || classList.contains("skin-theme-clientpref-os") && darkModeQuery.matches;
+            };
+            const getBorderColor = (dark) => getComputedStyle(document.body).getPropertyValue("--moe-background-color-card").trim() || (dark ? "#101418" : "#fff");
+            let lastDark = isDarkMode();
+            let lastBorderColor = getBorderColor(lastDark);
+            const chart = echarts.init(container, lastDark ? "dark" : "default");
             chart.setOption({
+                backgroundColor: "transparent",
                 tooltip: {
                     trigger: "item",
                     formatter: "{c} ({d}%)",
@@ -249,7 +258,7 @@ $(() => {
                         avoidLabelOverlap: false,
                         itemStyle: {
                             borderRadius: 10,
-                            borderColor: "#fff",
+                            borderColor: lastBorderColor,
                             borderWidth: 2,
                         },
                         label: {
@@ -270,6 +279,25 @@ $(() => {
                     },
                 ],
             });
+            const applyTheme = () => {
+                const dark = isDarkMode();
+                const borderColor = getBorderColor(dark);
+                if (dark === lastDark && borderColor === lastBorderColor) {
+                    return;
+                }
+                lastDark = dark;
+                lastBorderColor = borderColor;
+                chart.setTheme(dark ? "dark" : "default");
+                chart.setOption({
+                    backgroundColor: "transparent",
+                    series: [{ itemStyle: { borderColor } }],
+                });
+            };
+            new MutationObserver(applyTheme).observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ["class"],
+            });
+            darkModeQuery.addEventListener("change", applyTheme);
             $(window).on("resize", () => chart.trigger("resize"));
         });
     };

@@ -13,6 +13,11 @@ const history = (users, generatedAt = "2026-12-02T08:00:00+08:00") => JSON.strin
 // 贡献列表的返回里没有 continue，所以小工具只查一次贡献列表，另外查一次历史文件
 const expectedRequests = ["usercontribs", "MediaWiki:GHIAHistory.json"];
 
+const defaultNamespacesBySite = {
+    zh: { 0: "", 4: "萌娘百科", 5: "萌娘百科讨论", 6: "文件", 8: "MediaWiki", 274: "Widget" },
+    commons: { 0: "", 4: "萌娘共享", 5: "萌娘共享讨论", 6: "文件", 8: "MediaWiki", 274: "Widget" },
+};
+
 /**
  * 在 JSDOM 里加载小工具并点击「确认」。
  * @param { string | undefined } historyContent MediaWiki:GHIAHistory.json 的页面内容，undefined 表示页面不存在
@@ -20,11 +25,18 @@ const expectedRequests = ["usercontribs", "MediaWiki:GHIAHistory.json"];
  * @param { object } options 测试站点及请求入口
  * @returns { Promise<{ window: Window, warn: Mock, requests: string[] }> }
  */
-const load = async (historyContent, traditional = false, { host = "zh.moegirl.org.cn", button = "#confirmQueryContributions", foreignApi, configure, onLoading, localNamespaces = { 0: "", 8: "MediaWiki", 274: "Widget" }, afterClick = "#toChartQueryContributions" } = {}) => {
+const load = async (historyContent, traditional = false, { host = "zh.moegirl.org.cn", button = "#confirmQueryContributions", foreignApi, configure, onLoading, localNamespaces, namespacesBySite, legacyNamespaces = false, afterClick = "#toChartQueryContributions" } = {}) => {
     const { window } = new JSDOM('<form class="mw-htmlform-ooui-wrapper"><input name="target" value="AnnAngela"></form><div id="mw-content-text"></div>', { url: `https://${host}/Special:Contributions`, runScripts: "outside-only" });
     const $ = jQueryFactory(window);
     const warn = vi.fn();
     const requests = [];
+    const localSite = ["zh.moegirl.org.cn", "mzh.moegirl.org.cn"].includes(host) ? "zh" : "commons";
+    const localizedNamespaces = localNamespaces
+        ? { zh: { ...localNamespaces }, commons: { ...localNamespaces } }
+        : {
+            zh: { ...defaultNamespacesBySite.zh, ...namespacesBySite?.zh },
+            commons: { ...defaultNamespacesBySite.commons, ...namespacesBySite?.commons },
+        };
     Object.assign(window, {
         $,
         wgULS: (hans, hant) => traditional ? hant : hans,
@@ -34,7 +46,8 @@ const load = async (historyContent, traditional = false, { host = "zh.moegirl.or
                 const values = {
                     wgCanonicalSpecialPageName: "Contributions",
                     wgUserName: "Viewer",
-                    libLocalizedNamespaces: localNamespaces,
+                    libLocalizedNamespaces: localizedNamespaces[localSite],
+                    ...legacyNamespaces ? {} : { libLocalizedNamespacesBySite: localizedNamespaces },
                     wgNamespaceIds: { widget: 274 },
                 };
                 return Array.isArray(keys) ? Object.fromEntries(keys.map((key) => [key, values[key]])) : values[keys];
@@ -139,11 +152,12 @@ test.each([
     }
 });
 
-test.each(["zh.moegirl.org.cn", "mzh.moegirl.org.cn"])("%s 主站可按共享站权限和命名空间分页查询", async (host) => {
+test.each(["zh.moegirl.org.cn", "mzh.moegirl.org.cn"])("%s 主站可按共享站权限分页查询，并使用 libStandardMessages 命名空间名称", async (host) => {
     const requestsToCommons = [];
     const { window, requests } = await load(undefined, false, {
         host,
         button: "#queryCommonsContributions",
+        localNamespaces: { 0: "", 6: "文件", 8: "MediaWiki", 274: "Widget" },
         foreignApi: class {
             constructor(url) {
                 expect(url).toBe("https://commons.moegirl.org.cn/api.php");
@@ -151,7 +165,7 @@ test.each(["zh.moegirl.org.cn", "mzh.moegirl.org.cn"])("%s 主站可按共享站
 
             get = (params) => {
                 requestsToCommons.push(params);
-                return Promise.resolve({ query: { namespaces: { 6: { id: 6, name: "File" } }, userinfo: { rights: [] } } });
+                return Promise.resolve({ query: { userinfo: { rights: [] } } });
             };
 
             post = (params) => {
@@ -166,11 +180,11 @@ test.each(["zh.moegirl.org.cn", "mzh.moegirl.org.cn"])("%s 主站可按共享站
     try {
         expect(requests).toEqual([]);
         expect(requestsToCommons).toEqual([
-            expect.objectContaining({ meta: "siteinfo|userinfo", assertuser: "Viewer", formatversion: 2 }),
+            expect.objectContaining({ meta: "userinfo", uiprop: "rights", assertuser: "Viewer", formatversion: 2 }),
             expect.objectContaining({ list: "usercontribs", assertuser: "Viewer", ucuser: "AnnAngela", uclimit: "max", ucprop: "title|flags" }),
             expect.objectContaining({ list: "usercontribs", "continue": "-||", uccontinue: "next" }),
         ]);
-        expect(mainTableRows(window)).toEqual([["File", "2", "1", "1"]]);
+        expect(mainTableRows(window)).toEqual([["文件", "2", "1", "1"]]);
         expect(window.document.querySelector(".cdx-card").textContent).toContain("在共享站未被删除的编辑共有 2 次");
         expect(githubTable(window)).toBeNull();
     } finally {
@@ -215,7 +229,7 @@ test("在共享站点中文站按钮走中文站 API", async () => {
                 expect(url).toBe("https://mzh.moegirl.org.cn/api.php");
             }
 
-            get = () => Promise.resolve({ query: { namespaces: {}, userinfo: { rights: [] } } });
+            get = () => Promise.resolve({ query: { userinfo: { rights: [] } } });
 
             post = (params) => Promise.resolve({ query: params.list === "usercontribs" ? { usercontribs: [] } : { pages: [] } });
         },
@@ -228,12 +242,109 @@ test("在共享站点中文站按钮走中文站 API", async () => {
     }
 });
 
+test.each([
+    ["zh.moegirl.org.cn", "#queryCommonsContributions", "https://commons.moegirl.org.cn/api.php", "萌娘共享"],
+    ["commons.moegirl.org.cn", "#confirmQueryContributions", "https://mzh.moegirl.org.cn/api.php", "萌娘百科"],
+])("%s 跨站查询使用目标站点的 Project 命名空间名称", async (host, button, endpoint, project) => {
+    const { window } = await load(undefined, false, {
+        host,
+        button,
+        foreignApi: class {
+            constructor(url) {
+                expect(url).toBe(endpoint);
+            }
+
+            get = () => Promise.resolve({ query: { userinfo: { rights: [] } } });
+
+            post = (params) => Promise.resolve({
+                query: params.list === "usercontribs"
+                    ? { usercontribs: [{ ns: 4, title: `${project}:Example` }, { ns: 5, title: `${project}讨论:Example` }] }
+                    : { pages: [] },
+            });
+        },
+    });
+    try {
+        expect(mainTableRows(window)).toEqual([[project, "1", "1", "0"], [`${project}讨论`, "1", "1", "0"]]);
+    } finally {
+        window.close();
+    }
+});
+
+test("合并查询中两站的 Project 命名空间名称分别显示", async () => {
+    const { window } = await load(undefined, false, {
+        button: "#queryMergedContributions",
+        configure: (window) => {
+            window.mw.Api = class {
+                post = (params) => Promise.resolve({
+                    query: params.list === "usercontribs"
+                        ? { usercontribs: [{ ns: 4, title: "萌娘百科:甲" }, { ns: 5, title: "萌娘百科讨论:乙" }] }
+                        : { pages: [] },
+                });
+            };
+        },
+        foreignApi: class {
+            get = () => Promise.resolve({ query: { userinfo: { rights: [] } } });
+
+            post = () => Promise.resolve({ query: { usercontribs: [{ ns: 4, title: "萌娘共享:丙" }, { ns: 5, title: "萌娘共享讨论:丁" }] } });
+        },
+    });
+    try {
+        expect(mainTableRows(window)).toEqual([
+            ["萌娘百科", "1", "1", "0"],
+            ["萌娘共享", "1", "1", "0"],
+            ["萌娘百科讨论", "1", "1", "0"],
+            ["萌娘共享讨论", "1", "1", "0"],
+        ]);
+    } finally {
+        window.close();
+    }
+});
+
+test("旧版 libStandardMessages 缓存下本站查询回退到 libLocalizedNamespaces", async () => {
+    const { window } = await load(undefined, false, {
+        localNamespaces: { 0: "", 4: "旧版项目", 5: "旧版项目讨论" },
+        legacyNamespaces: true,
+        configure: (window) => {
+            window.mw.user.getRights = () => Promise.resolve([]);
+            window.mw.Api = class {
+                post = (params) => Promise.resolve({
+                    query: params.list === "usercontribs"
+                        ? { usercontribs: [{ ns: 4, title: "旧版项目:Example" }, { ns: 5, title: "旧版项目讨论:Example" }] }
+                        : { pages: [] },
+                });
+            };
+        },
+    });
+    try {
+        expect(mainTableRows(window)).toEqual([["旧版项目", "1", "1", "0"], ["旧版项目讨论", "1", "1", "0"]]);
+    } finally {
+        window.close();
+    }
+});
+
+test("旧版 libStandardMessages 缓存下跨站查询回退到 libLocalizedNamespaces", async () => {
+    const { window } = await load(undefined, false, {
+        button: "#queryCommonsContributions",
+        localNamespaces: { 0: "", 4: "旧版项目", 5: "旧版项目讨论" },
+        legacyNamespaces: true,
+        foreignApi: class {
+            get = () => Promise.resolve({ query: { userinfo: { rights: [] } } });
+
+            post = () => Promise.resolve({ query: { usercontribs: [{ ns: 4, title: "旧版项目:Example" }, { ns: 5, title: "旧版项目讨论:Example" }] } });
+        },
+    });
+    try {
+        expect(mainTableRows(window)).toEqual([["旧版项目", "1", "1", "0"], ["旧版项目讨论", "1", "1", "0"]]);
+    } finally {
+        window.close();
+    }
+});
+
 test("合并按命名空间编号汇总，保留跨站同名页面，不混算 GitHub 与巡查数据", async () => {
-    const api = (namespaces, rights) => Promise.resolve({ query: { namespaces, userinfo: { rights } } });
     let localApiOptions;
     const { window } = await load(undefined, false, {
         button: "#queryMergedContributions",
-        localNamespaces: { 0: "", 100: "中文扩展" },
+        localNamespaces: { 0: "", 100: "扩展命名空间" },
         configure: (window) => {
             window.mw.Api = class {
                 constructor(options) {
@@ -253,9 +364,9 @@ test("合并按命名空间编号汇总，保留跨站同名页面，不混算 G
                 expect(options.ajax.timeout).toBe(30000);
             }
 
-            get = () => api({ 0: { name: "", canonical: "" }, 100: { name: "共享专用", canonical: "CommonsOnly" }, 102: { name: "共享扩展", canonical: "Extra" } }, []);
+            get = () => Promise.resolve({ query: { userinfo: { rights: [] } } });
 
-            post = () => Promise.resolve({ query: { usercontribs: [{ ns: 0, title: "Same" }, { ns: 100, title: "CommonsOnly:B" }, { ns: 102, title: "Extra:A" }] } });
+            post = () => Promise.resolve({ query: { usercontribs: [{ ns: 0, title: "Same" }, { ns: 100, title: "Extra:B" }, { ns: 102, title: "Other:A" }] } });
         },
     });
     try {
@@ -263,7 +374,7 @@ test("合并按命名空间编号汇总，保留跨站同名页面，不混算 G
         expect(box.textContent).toContain("在两站未被删除的编辑共有 5 次");
         expect(box.textContent).toContain("共编辑 5 个不同页面");
         expect(box.textContent).not.toContain("被巡查");
-        expect(mainTableRows(window)).toEqual([["blanknamespace", "2", "2", "0"], ["中文扩展", "2", "2", "0"], ["共享扩展", "1", "1", "0"]]);
+        expect(mainTableRows(window)).toEqual([["blanknamespace", "2", "2", "0"], ["扩展命名空间", "2", "2", "0"], ["102", "1", "1", "0"]]);
         expect(githubTableRows(window)).toEqual([["界面代码", "25", "2", "1"]]);
     } finally {
         window.close();
@@ -298,7 +409,7 @@ test("繁體介面：共享站查詢的載入、權限提示和統計表皆使�
             expect(window.document.querySelector("[role='status']").textContent).toContain("正在查詢共享站");
         },
         foreignApi: class {
-            get = () => Promise.resolve({ query: { namespaces: { 0: { name: "" } }, userinfo: { rights: [] } } });
+            get = () => Promise.resolve({ query: { userinfo: { rights: [] } } });
 
             post = () => {
                 expect(readStatus()).toContain("共享站沒有 apihighlimits 權限，查詢可能較慢。");

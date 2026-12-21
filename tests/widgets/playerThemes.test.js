@@ -5,22 +5,41 @@ import { jQueryFactory } from "jquery/factory";
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { injectPlayerStyles, loadIframePlayer } from "./iframePlayerHelper.js";
+
 const readWidget = (name, file) => readFile(new URL(`../../widgets/zh/${name}/${file}`, import.meta.url), "utf8");
+
+const libPlayerWidgets = new Set(["AcfunVideo", "BilibiliVideo", "YoukuVideo"]);
 
 let window;
 afterEach(() => window?.close());
 
 const openWidget = async (name, markup, theme = "", selectVariant = (hans) => hans, ajax = () => Promise.resolve()) => {
     const [source, css] = await Promise.all([readWidget(name, "script.js"), readWidget(name, "style.css")]);
-    const html = `<!doctype html><html class="${theme}"><head><style>${css}</style></head><body>${markup}</body></html>`;
+    const html = `<!doctype html><html class="${theme}"><head></head><body>${markup}</body></html>`;
     ({ window } = new JSDOM(html, { runScripts: "outside-only", url: "https://example.org/" }));
     window.$ = jQueryFactory(window);
     window.wgULS = selectVariant;
     window.$.fx.off = true;
     window.$.ajax = ajax;
+    const usesLibPlayer = libPlayerWidgets.has(name) || source.includes("ext.gadget.libIframePlayer");
+    let getLatestObserver;
+    if (usesLibPlayer) {
+        injectPlayerStyles(window, css);
+        ({ latestObserver: getLatestObserver } = loadIframePlayer(window));
+    } else {
+        const style = window.document.createElement("style");
+        style.textContent = css;
+        window.document.head.append(style);
+    }
     const callbacks = [];
     window.mw = {
-        config: { get: () => 0 },
+        config: {
+            get: (key) => ({
+                wgNamespaceNumber: 2,
+                wgCategories: [],
+            })[key] ?? 0,
+        },
         hook: () => ({ add: (listener) => callbacks.push(listener) }),
     };
     window.eval(source);
@@ -28,10 +47,17 @@ const openWidget = async (name, markup, theme = "", selectVariant = (hans) => ha
     if (source.includes("wgULS(")) {
         expect(dependencies).toContain("ext.gadget.site-lib");
     }
+    if (usesLibPlayer) {
+        expect(dependencies).toContain("ext.gadget.libIframePlayer");
+    }
     await initialize();
     const { document } = window;
     for (const listener of callbacks) {
         listener(window.$(document.body));
+    }
+    if (usesLibPlayer) {
+        await setImmediate();
+        getLatestObserver?.().triggerAll(true);
     }
     return document;
 };
@@ -75,7 +101,7 @@ it.each([
     const document = await openWidget(name, `<div class="${prefix}" ${data}></div>`, "dark", (_hans, hant) => hant);
     document.documentElement.style.setProperty("--theme-background-color", "#262626");
     document.documentElement.style.setProperty("--theme-text-color", "#e4e4e4");
-    const overlay = document.querySelector(`.${prefix}-loading-overlay`);
+    const overlay = document.querySelector(".iframe-player-loading");
     const iframe = document.querySelector("iframe");
     expect(overlay.textContent).toBe("正在載入中，若長時間空白則表示網路有問題……");
     expect(window.getComputedStyle(overlay).backgroundColor).toBe("rgb(38, 38, 38)");
@@ -169,7 +195,7 @@ it.each([
 ])("clips %s iframe corners and its loading overlay in both schemes", async (name, prefix, data, radius) => {
     const document = await openWidget(name, `<div class="${prefix}" ${data}></div>`, "dark");
     const iframe = document.querySelector("iframe");
-    const overlay = document.querySelector(`.${prefix}-loading-overlay`);
+    const overlay = document.querySelector(".iframe-player-loading");
     for (const theme of ["dark", "skin-theme-clientpref-day"]) {
         document.documentElement.className = theme;
         expect(window.getComputedStyle(iframe).borderRadius).toBe(radius);
@@ -223,4 +249,53 @@ it("retains Vimeo's fallback dimensions when metadata is unavailable or invalid"
         expect(iframe.classList.contains("vimeo-auto-ratio")).toBe(false);
         expect(iframe.src).toContain("transparent=0");
     }
+});
+
+it.each([
+    ["AppleMusic", "appleMusic", 'data-id="123" data-song="456"', "appleMusicCopyrightNotice", "music.apple.com", "660px"],
+    ["Music163", "music163", 'data-id="123" data-align="center"', "music163CopyrightNotice", "music.163.com", "310px"],
+    ["Spotify", "spotify", 'data-id="spotify:track:4uLU6hMCjMI75M1A2tKUQC"', "spotifyCopyrightNotice", "open.spotify.com", "250px"],
+])("groups the %s provider link and translated copyright notice separately from the player stage", async (name, prefix, data, noticeClass, host, width) => {
+    for (const [label, dialogText, selectVariant] of [
+        ["著作权提示", "点击", (hans) => hans],
+        ["著作權提示", "點擊", (_hans, hant) => hant],
+    ]) {
+        const document = await openWidget(name, `<div class="${prefix}" ${data}></div>`, "", selectVariant);
+        const root = document.querySelector(`.${prefix}`);
+        const stage = root.querySelector(":scope > .iframe-player-stage");
+        const caption = root.querySelector(":scope > .subinfo");
+        expect(root.classList.contains("iframe-player-audio")).toBe(true);
+        expect(root.style.getPropertyValue("--iframe-player-audio-width")).toBe(width);
+        expect(stage.querySelector("iframe").style.width).toBe(width);
+        expect(stage.querySelector(".iframe-player-loading").style.width).toBe(width);
+        expect(caption.querySelector("br")).toBeNull();
+        expect(caption.querySelector(":scope > a > img")).not.toBeNull();
+        const link = caption.querySelector(":scope > a");
+        expect(new URL(link.href).host).toBe(host);
+        const notice = caption.querySelector(`span > .${noticeClass}`);
+        expect(notice.textContent).toBe(label);
+        expect(notice.parentElement.textContent).toBe(`[${label}]`);
+        window.oouiDialog = { alert: vi.fn() };
+        notice.click();
+        expect(window.oouiDialog.alert).toHaveBeenCalledOnce();
+        expect(window.oouiDialog.alert.mock.calls[0][0]).toContain(dialogText);
+        expect(window.oouiDialog.alert.mock.calls[0][0]).not.toMatch(/播放器右[侧側]/);
+        window.close();
+    }
+});
+
+it("logs a Bandcamp initialization failure without opening a native alert when OOUI is unavailable", async () => {
+    ({ window } = new JSDOM("", { runScripts: "outside-only" }));
+    const error = new Error("Widget initialization failed");
+    window.$ = vi.fn(() => {
+        throw error;
+    });
+    window.alert = vi.fn();
+    const log = vi.spyOn(window.console, "error").mockImplementation(() => {});
+    window.eval(await readWidget("Bandcamp", "script.js"));
+    const [[dependencies, initialize]] = window.RLQ;
+    expect(dependencies).toContain("ext.gadget.libOOUIDialog");
+    initialize();
+    expect(log).toHaveBeenCalledExactlyOnceWith("Bandcamp widget error:", error);
+    expect(window.alert).not.toHaveBeenCalled();
 });
