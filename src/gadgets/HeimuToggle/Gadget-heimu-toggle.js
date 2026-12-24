@@ -1,5 +1,5 @@
 "use strict";
-$(() => {
+const initHeimuToggle = () => {
     if (!$(".heimu, .colormu")[0] || $("#heimu_toggle")[0]) {
         return;
     }
@@ -16,7 +16,7 @@ $(() => {
         $body.toggleClass("heimu_toggle_on");
         // 通知其他小工具（如全站 JS 的外链确认与黑幕点击联动）半隐状态已切换，
         // 参数为切换后的状态；mw.hook 会对晚注册的监听重放，与加载顺序无关
-        mw.hook("heimu_toggle").fire($body.hasClass("heimu_toggle_on"));
+        mw.hook("moegirl.heimu.toggle").fire($body.hasClass("heimu_toggle_on"));
         $(".colormu").each((_, ele) => {
             const $thisColormu = $(ele);
             if ($thisColormu.hasClass("colormu_toggle_on")) {
@@ -31,4 +31,7 @@ $(() => {
     if (+mw.user.options.get("gadget-HeimuToggleDefaultOn", 0) === 1) {
         btn.trigger("click");
     }
-});
+};
+$(initHeimuToggle);
+// 存档 Widget 可能在页面就绪后才插入黑幕。
+mw.hook("moegirl.heimu.content").add(initHeimuToggle);

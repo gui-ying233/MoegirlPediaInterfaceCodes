@@ -494,162 +494,36 @@
     }
 }
 
-/* 注解 */
-.annotation > span {
-    cursor: pointer;
-}
-
-.annotation-marker {
-    position: absolute;
-    width: 0;
-    pointer-events: none;
-}
-
-.annotation-popup {
-    z-index: 1000001;
-    white-space: normal;
-    color: #000;
-    font-weight: normal;
-}
-
-.annotation-popup .oo-ui-popupWidget-popup {
-    width: fit-content !important;
-}
-
-.annotation-popup .oo-ui-popupWidget-body {
-    width: fit-content;
-    min-width: 5.5em;
-    max-width: 11em !important;
-    overflow: auto;
-}
-
-/* 迁移期间，旧注解保留自己的深色浮层，不再借用 pageInfo 的样式。 */
-@media screen {
-    html.skin-theme-clientpref-night .annotation-popup .annotation-content,
-    html.dark .annotation-popup .annotation-content {
-        color: white;
-    }
-}
-
-@media screen and (prefers-color-scheme: dark) {
-    html.skin-theme-clientpref-os .annotation-popup .annotation-content {
-        color: white;
-    }
-}
-
-html.dark .annotation-popup .oo-ui-popupWidget-popup {
-    background-color: black;
-}
-
 /* 列表的上边距导致[[T:columns-list]]首列少一行 */
 .columns-list > ul:first-child,
 .columns-list > ol:first-child {
     margin-top: 0;
 }
 
-/* 日语斜体 */
+/* 日语斜体：标签分支沿用旧 PostCSS 产物特异性，:nth-child(n) 不缩小匹配范围。 */
 @font-face {
     font-family: JapaneseItalic;
     src: local(meiryo);
 }
 
-:is(i, em, [style*="italic" i]) [lang]:lang(ja),
-[lang]:lang(ja):is(i, em, [style*="italic" i]),
-[lang]:lang(ja) :is(i, em, [style*="italic" i]) {
+:is(i, em):nth-child(n) [lang]:lang(ja),
+[lang]:lang(ja):is(i, em):nth-child(n),
+[lang]:lang(ja) :is(i, em):nth-child(n),
+[style*="italic" i] [lang]:lang(ja),
+[lang]:lang(ja)[style*="italic" i],
+[lang]:lang(ja) [style*="italic" i] {
     font-family: JapaneseItalic, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
 }
 
-:is(i, em, [style*="italic" i]):is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja),
-:is([style*="font:" i], [style*="font-family:" i]) :is(i, em, [style*="italic" i]) [lang]:lang(ja),
-:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja):is(i, em, [style*="italic" i]),
-:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja) :is(i, em, [style*="italic" i]) {
+:is(i, em):nth-child(n):is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja),
+:is([style*="font:" i], [style*="font-family:" i]) :is(i, em):nth-child(n) [lang]:lang(ja),
+:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja):is(i, em):nth-child(n),
+:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja) :is(i, em):nth-child(n),
+[style*="italic" i]:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja),
+:is([style*="font:" i], [style*="font-family:" i]) [style*="italic" i] [lang]:lang(ja),
+:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja)[style*="italic" i],
+:is([style*="font:" i], [style*="font-family:" i]) [lang]:lang(ja) [style*="italic" i] {
     font-family: inherit;
-}
-
-/* 黑幕模板配合CSS */
-.heimu,
-.heimu rt {
-    --heimu-color--rgb: 37 37 37;
-    --heimu-color: rgb(var(--heimu-color--rgb));
-    --heimu-text-color: #fff;
-    --heimu-link-color: #add8e6;
-    --heimu-visited-link-color: #c5cae9;
-    --heimu-new-link-color: #fcc;
-    --heimu-new-visited-link-color: #ef9a9a;
-    --heimu-extiw-visited-link-color: #d1c4e9;
-
-    background-color: var(--heimu-color);
-}
-
-.heimu,
-.heimu a,
-a .heimu,
-a.new .heimu,
-span.heimu a:visited,
-span.heimu a.new,
-span.heimu a.external,
-span.heimu a.external:visited,
-span.heimu a.extiw,
-span.heimu a.extiw:visited,
-span.heimu a.mw-disambig,
-span.heimu a.mw-redirect {
-    transition: color 0.13s linear;
-    color: var(--heimu-color);
-    /* NO TRANSPARENT!!! */
-    text-shadow: none;
-}
-
-span.heimu:hover,
-span.heimu:active {
-    color: var(--heimu-text-color);
-}
-
-span.heimu:hover a,
-a:hover span.heimu {
-    color: var(--heimu-link-color);
-}
-
-span.heimu:hover a:visited,
-a:visited:hover span.heimu {
-    color: var(--heimu-visited-link-color);
-}
-
-span.heimu:hover a.new,
-a.new:hover span.heimu {
-    color: var(--heimu-new-link-color);
-}
-
-span.heimu a.new:hover:visited,
-a.new:hover:visited span.heimu {
-    color: var(--heimu-new-visited-link-color);
-}
-
-span.heimu:hover a.extiw:visited,
-a.extiw:visited:hover span.heimu {
-    color: var(--heimu-extiw-visited-link-color);
-}
-
-/* 黑幕 暗色模式 */
-@media screen {
-    html.skin-theme-clientpref-night .heimu,
-    html.skin-theme-clientpref-night .heimu rt,
-    html.dark .heimu,
-    html.dark .heimu rt {
-        --heimu-color: #5e6272;
-    }
-}
-
-@media screen and (prefers-color-scheme: dark) {
-    html.skin-theme-clientpref-os .heimu,
-    html.skin-theme-clientpref-os .heimu rt {
-        --heimu-color: #5e6272;
-    }
-}
-
-/* 胡话模板配合CSS（暗色背景上 #666 与删除线均对比不足，改用 Codex 语义变量自动适配） */
-s.just-kidding-text {
-    color: var(--color-subtle, #666);
-    text-decoration-color: var(--color-base, #000);
 }
 
 /* info类模板 */
@@ -1640,11 +1514,6 @@ body.mw-special-Log .mw-htmlform-flatlist > .oo-ui-fieldLayout:nth-child(4) {
     display: revert;
 }
 
-/* T:注解 */
-.annotation > .annotation-content {
-    display: none;
-}
-
 /* 临时：参数设置、贡献页面内容、changelist前缀和摘要等不显示徽章 */
 .mw-special-Preference moe-badges,
 .mw-special-Preference moe-badge,
@@ -1684,6 +1553,17 @@ body.mw-special-Log .mw-htmlform-flatlist > .oo-ui-fieldLayout:nth-child(4) {
 .mw-parser-output .show-moe-badges moe-badges,
 .mw-parser-output .show-moe-badges moe-badge {
     display: revert !important;
+}
+
+/*
+ * 本站 OOUI 0.51.2 将错误遮罩写死为 90% 不透明的白色。回移 0.52.0 的修复：
+ * 叠加两层主题遮罩色，在深浅主题下都保留接近原来的遮盖效果（两层 65% 约为 88%）。
+ * https://github.com/wikimedia/oojs-ui/blob/v0.52.0/src/themes/wikimediaui/windows.less#L275-L282
+ * 站点升级至包含此修复的 OOUI 后即可移除。
+ */
+.oo-ui-processDialog .oo-ui-processDialog-errors {
+    background-color: var(--background-color-backdrop-light, rgb(255 255 255 / 65%));
+    background-image: linear-gradient(to bottom, var(--background-color-backdrop-light, rgb(255 255 255 / 65%)), var(--background-color-backdrop-light, rgb(255 255 255 / 65%)));
 }
 
 /* 隐藏可视化编辑器一级标题 */

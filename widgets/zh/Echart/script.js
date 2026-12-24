@@ -60,7 +60,7 @@ window.RLQ.push([["jquery", "ext.gadget.libCachedCode"], async () => {
             if (!$.isPlainObject(dataView)) {
                 continue;
             }
-            // ECharts 5 inserts these labels into its data-view panel as HTML.
+            // ECharts inserts these labels into its data-view panel as HTML.
             if (Object.hasOwn(dataView, "title")) {
                 dataView.title = escapeChartLabel(dataView.title);
             }
@@ -76,23 +76,27 @@ window.RLQ.push([["jquery", "ext.gadget.libCachedCode"], async () => {
     if (!app[0]) {
         return;
     }
-    const scripts = {
-        debug: "https://npm.elemecdn.com/echarts@5/dist/echarts.js",
-        min: "https://npm.elemecdn.com/echarts@5/dist/echarts.min.js",
-    };
     const needDebug = $('.echart-app[data-debug="true"]').length > 0;
-    const url = scripts[needDebug ? "debug" : "min"];
+    const file = needDebug ? "echarts.js" : "echarts.min.js";
+    const sources = [
+        `https://unpkg.byted-static.com/echarts/6.1.0/dist/${file}`,
+        `https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/${file}`,
+    ];
+    const integrity = needDebug
+        ? "sha256-yBI02W5GZFKiTk1VCzprJ0BYTAc1cYuaWfdeQ/8u4E0="
+        : "sha256-tmslrrTfhOMxmdwhaUAU0zbSIsvZ3rDlp8FL1qoND9A=";
     try {
-        await libCachedCode.injectCachedCode(url, "script", 15000, { revalidateAfterMs: 30 * 24 * 60 * 60 * 1000 });
-    } catch {
-        // 缓存下载失败仍可用原有的 CDN 脚本加载方式（例如 CDN 未提供 CORS）。
-        try {
-            await libCachedCode.loadScript(url);
-        } catch (error) {
-            console.error("[Widget-Echart] Failed to load ECharts", error);
-            return;
-        }
+        await libCachedCode.loadFirst(sources, (url) => libCachedCode.injectVerifiedScript(url, integrity, 15000, {
+            revalidateAfterMs: 30 * 24 * 60 * 60 * 1000,
+        }));
+    } catch (error) {
+        console.error("[Widget-Echart] Failed to load ECharts", error);
+        return;
     }
+    const themeClasses = document.documentElement.classList;
+    const prefersDark = themeClasses.contains("dark")
+        || themeClasses.contains("skin-theme-clientpref-night")
+        || themeClasses.contains("skin-theme-clientpref-os") && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
     app.each((_, ele) => {
         const self = $(ele);
         try {
@@ -107,7 +111,8 @@ window.RLQ.push([["jquery", "ext.gadget.libCachedCode"], async () => {
             // 时间轴和响应式图表也可以在分段配置中定义这些选项。
             const options = Array.isArray(data.options) ? data.options : [];
             const media = Array.isArray(data.media) ? data.media.map((item) => item?.option) : [];
-            for (const config of [data, data.baseOption, ...options, ...media]) {
+            const configurations = [data, data.baseOption, ...options, ...media];
+            for (const config of configurations) {
                 sanitizeChartOption(config);
             }
             const chartNode = self.find(".echart-main");
@@ -116,7 +121,12 @@ window.RLQ.push([["jquery", "ext.gadget.libCachedCode"], async () => {
             const width = requestedWidth > 160 ? Math.min(requestedWidth, 4096) : 1200;
             const height = requestedHeight > 90 ? Math.min(requestedHeight, 4096) : 675;
             chartNode.width(width).height(height);
-            echarts.init(chartNode[0]).setOption(data);
+            // A fixed background or explicit darkMode belongs to the template author.
+            const darkMode = data.baseOption?.darkMode ?? data.darkMode;
+            const hasFixedBackground = configurations.some((config) => ![null, undefined, "transparent"].includes(config?.backgroundColor));
+            const useDarkTheme = darkMode === true || darkMode !== false && prefersDark && !hasFixedBackground;
+            // ECharts recreates its option model on setTheme, resetting interactive state.
+            echarts.init(chartNode[0], useDarkTheme ? "dark" : undefined).setOption(data);
         } catch (e) {
             self.text(`${e}\n${e.stack.split("\n").slice(1).join("\n")}`);
         }

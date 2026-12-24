@@ -1,21 +1,24 @@
 "use strict";
 window.RLQ ||= [];
-window.RLQ.push([["jquery", "mediawiki.base"], async () => {
+window.RLQ.push([["jquery", "mediawiki.base", "ext.gadget.libCachedCode"], async () => {
+    const sources = [
+        "https://unpkg.byted-static.com/echarts/6.1.0/dist/echarts.min.js",
+        "https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js",
+    ];
+    const integrity = "sha256-tmslrrTfhOMxmdwhaUAU0zbSIsvZ3rDlp8FL1qoND9A=";
     await Promise.all([
-        new Promise((res, rej) => {
-            const script = document.createElement("script");
-            script.src = "https://code.bdstatic.com/npm/echarts@5.1.2/dist/echarts.min.js";
-            script.integrity = "sha256-TI0rIaxop+pDlHNVI6kDCFvmpxNYUnVH/SMjknZ/W0Y=";
-            script.crossOrigin = "anonymous";
-            script.async = true;
-            script.addEventListener("load", () => res());
-            script.addEventListener("error", (ev) => rej(ev));
-            document.head.appendChild(script);
-        }),
+        libCachedCode.loadFirst(sources, (url) => libCachedCode.injectVerifiedScript(url, integrity, 15000, {
+            revalidateAfterMs: 30 * 24 * 60 * 60 * 1000,
+        })),
         $.ready,
     ]);
     const container = $("#wgBilibiliCountStatHistoryCollector").empty();
     const echartsInstances = {};
+    const themeClasses = document.documentElement.classList;
+    const prefersDark = themeClasses.contains("dark")
+        || themeClasses.contains("skin-theme-clientpref-night")
+        || themeClasses.contains("skin-theme-clientpref-os") && window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+
     window.addEventListener("resize", () => {
         setTimeout(() => {
             for (const group in echartsInstances) {
@@ -59,7 +62,7 @@ window.RLQ.push([["jquery", "mediawiki.base"], async () => {
         const canvas = document.createElement("div");
         canvas.classList.add("canvas");
         canvasContainer.appendChild(canvas);
-        const echartsInstance = echarts.init(canvas);
+        const echartsInstance = echarts.init(canvas, prefersDark ? "dark" : undefined);
         if (!Array.isArray(echartsInstances[group])) {
             echartsInstances[group] = [];
         }
@@ -101,7 +104,7 @@ window.RLQ.push([["jquery", "mediawiki.base"], async () => {
                     myToolFullscreen: {
                         show: true,
                         title: "全屏显示",
-                        icon: "image://data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIxMDIgMTAyIDgyMCA4MjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgZmlsbD0iIzY2NjY2NiI+PHBhdGggZD0iTTY0NC45NjY0IDg2MC40NjcyaDIxNS41NTJ2LTIxNS41NTJhMzAuNTY2NCAzMC41NjY0IDAgMCAxIDYxLjA4MTYgMHYyNDYuMTE4NGMwIDE2Ljg5Ni0xMy42NzA0IDMwLjU2NjQtMzAuNTY2NCAzMC41NjY0aC0yNDYuMDY3MmEzMC41NjY0IDMwLjU2NjQgMCAwIDEgMC02MS4xMzI4eiBtLTQ4MS40MzM2LTIxNS41NTJ2MjE1LjU1MmgyMTUuNTUyYTMwLjU2NjQgMzAuNTY2NCAwIDAgMSAwIDYxLjEzMjhIMTMyLjkxNTJBMzAuNTY2NCAzMC41NjY0IDAgMCAxIDEwMi40IDg5MS4wMzM2di0yNDYuMDY3MmEzMC41NjY0IDMwLjU2NjQgMCAwIDEgNjEuMTMyOCAweiBtNjk2LjkzNDQtMjY1Ljg4MTZ2LTIxNS41NTJoLTIxNS41NTJhMzAuNTY2NCAzMC41NjY0IDAgMCAxIDAtNjEuMDgxNmgyNDYuMTE4NGMxNi44OTYgMCAzMC41NjY0IDEzLjY3MDQgMzAuNTY2NCAzMC41NjY0djI0Ni4wNjcyYTMwLjU2NjQgMzAuNTY2NCAwIDAgMS02MS4xMzI4IDB6IG0tNDgxLjQzMzYtMjE1LjU1MmgtMjE1LjU1MnYyMTUuNTUyYTMwLjU2NjQgMzAuNTY2NCAwIDEgMS02MS4wODE2IDBWMTMyLjk2NjRjMC0xNi44OTYgMTMuNjcwNC0zMC41NjY0IDMwLjU2NjQtMzAuNTY2NGgyNDYuMDY3MmEzMC41NjY0IDMwLjU2NjQgMCAxIDEgMCA2MS4xMzI4eiI+PC9wYXRoPjwvc3ZnPg==",
+                        icon: "path://M644.9664 860.4672h215.552v-215.552a30.5664 30.5664 0 0 1 61.0816 0v246.1184c0 16.896-13.6704 30.5664-30.5664 30.5664h-246.0672a30.5664 30.5664 0 0 1 0-61.1328z m-481.4336-215.552v215.552h215.552a30.5664 30.5664 0 0 1 0 61.1328H132.9152A30.5664 30.5664 0 0 1 102.4 891.0336v-246.0672a30.5664 30.5664 0 0 1 61.1328 0z m696.9344-265.8816v-215.552h-215.552a30.5664 30.5664 0 0 1 0-61.0816h246.1184c16.896 0 30.5664 13.6704 30.5664 30.5664v246.0672a30.5664 30.5664 0 0 1-61.1328 0z m-481.4336-215.552h-215.552v215.552a30.5664 30.5664 0 1 1-61.0816 0V132.9664c0-16.896 13.6704-30.5664 30.5664-30.5664h246.0672a30.5664 30.5664 0 1 1 0 61.1328z",
                         onclick: () => {
                             if (canvasContainer.classList.contains("fullscreen")) {
                                 canvasContainer.classList.remove("fullscreen");

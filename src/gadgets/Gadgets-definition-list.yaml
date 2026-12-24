@@ -61,6 +61,7 @@
     - editCount
     - Logout-confirm
     - usergroup
+    - userblocked
     - queryContributions
     - userpageDelete
     - BatchToolkit
@@ -96,9 +97,7 @@
     - patrolCount
     - UserMessages
     - autoconfirmedUserPing
-    - widgetPreload
     - wikiBlame
-    - quickSave
     - ContentAboveBelowImage
     - SendWelcomeMessage
 
@@ -115,6 +114,7 @@
     - blockEnhance
     - backlog
     - abusefilter33test
+    - quickSave
     - flagEditWar
     - flagBlocked
 
