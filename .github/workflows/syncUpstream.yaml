@@ -1,0 +1,26 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '2-57/5 * * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [upstream-push]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-master
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'gui-ying233/MoegirlPediaInterfaceCodes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Update master from upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/merge-upstream" --field branch=master
