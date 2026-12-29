@@ -1,23 +1,123 @@
-# 非业务代码（工程基建、构建链和 CI）
+# Infrastructure and CI
+/* @AnnAngela
 /.github/ @AnnAngela
 /.husky/ @AnnAngela
 /.vscode/ @AnnAngela
 /scripts/ @AnnAngela
-/eslint.config.js @AnnAngela
-/vitest.config.js @AnnAngela
-/commitlint.config.mjs @AnnAngela
-/tsconfig*.json @AnnAngela
-/.browserslistrc @AnnAngela
-/.editorconfig @AnnAngela
-/.gitattributes @AnnAngela
-/.gitignore @AnnAngela
-/.markdownlint.yaml @AnnAngela
-/.postcssrc.yaml @AnnAngela
-/.prettierrc.yaml @AnnAngela
-/.stylelintrc.yaml @AnnAngela
-/.v8rrc.yaml @AnnAngela
-
-# 主动认领
 /scripts/buildWidgets/ @lovelyCARDINAL
+
+# Repository documentation
+/AGENTS.md @MoegirlPediaInterfaceAdmins/interface-admin
+/CONTRIBUTING.md @MoegirlPediaInterfaceAdmins/interface-admin
+/README.md @MoegirlPediaInterfaceAdmins/interface-admin
+
+# User groups
+/src/groups/**/*.js @lovelyCARDINAL
+
+# Gadgets
+/src/gadgets/AiAssisted/ @Saoutax
+/src/gadgets/BatchToolkit/ @Saoutax @lovelyCARDINAL
+**/Cat-a-lot/ @Saoutax
+/src/gadgets/DisamAssist/ @Mustafabot @Saoutax
+/src/gadgets/displayname*/ @lovelyCARDINAL
+/src/gadgets/draftInfo/ @Saoutax
+/src/gadgets/editCount/ @Saoutax
+/src/gadgets/Heimu*/ @lovelyCARDINAL
+**/HotCat/ @Saoutax
+/src/gadgets/libStandardMessages/ @Saoutax
+**/MarkAsResolved*/ @Saoutax
+/src/gadgets/moveToUserSubpage/ @Saoutax
+/src/gadgets/noteTA/ @Saoutax
+/src/gadgets/pageInfo/ @Saoutax
+/src/gadgets/patrolCount/ @Saoutax
+/src/gadgets/queryContributions/ @Saoutax
+/src/gadgets/queryWhatlinkshere/ @Saoutax
+**/QuickRequest/ @Saoutax
+/src/gadgets/QuickRequest/Gadget-QuickRequest.json @lovelyCARDINAL
+/src/gadgets/quickSave/Gadget-quickSave.json @lovelyCARDINAL
+/src/gadgets/userblocked/ @lovelyCARDINAL
+/src/gadgets/usergroup/ @lovelyCARDINAL
+**/UserMessages/ @Saoutax
+/src/gadgets/UserMessages/Gadget-UserMessages.json @lovelyCARDINAL
+/src/gadgets/userpageDelete/ @lovelyCARDINAL
+/src/gadgets/wikiBlame/ @lovelyCARDINAL
+/src/gadgets/wikidiff2/ @Saoutax
+
+# Widgets
 /widgets/*/Batch*/ @lovelyCARDINAL
-/src/gadgets/DisamAssist/ @Mustafabot
+/widgets/zh/AcfunVideo/ @AnnAngela
+/widgets/zh/Akalin/ @AnnAngela
+/widgets/zh/AkIndexSupplement/ @AnnAngela
+/widgets/zh/Aktext/ @AnnAngela
+/widgets/zh/AppleMusic/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/Applybutton/ @AnnAngela
+/widgets/zh/AprilFoolsDay2019/ @AnnAngela
+/widgets/zh/AprilFoolsDay2020/ @AnnAngela
+/widgets/zh/AprilFoolsDay2021/ @AnnAngela
+/widgets/zh/Bandcamp/ @AnnAngela
+/widgets/zh/BilibiliCollectorSetting/ @AnnAngela
+/widgets/zh/BilibiliCollectorStat/ @AnnAngela
+/widgets/zh/BilibiliCollectorStatHistory/ @AnnAngela
+/widgets/zh/BilibiliCount/ @AnnAngela
+/widgets/zh/BilibiliUP/ @AnnAngela
+/widgets/zh/BilibiliVideo/ @AnnAngela
+/widgets/zh/Blur/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/BrokenPageLink/ @AnnAngela
+/widgets/zh/Carousel/ @AnnAngela
+/widgets/zh/CatPageLink/ @AnnAngela
+/widgets/zh/ColorToggle/ @AnnAngela
+/widgets/zh/Countdown/ @AnnAngela
+/widgets/zh/DeceasedPerson/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/Echart/ @AnnAngela
+/widgets/zh/EditWarWarning/ @AnnAngela
+/widgets/zh/FateCalculator/ @AnnAngela
+/widgets/zh/GadgetsPreferencesToc/ @AnnAngela
+/widgets/zh/GadgetsToc/ @AnnAngela
+/widgets/zh/GHIACodeBody/ @AnnAngela
+/widgets/zh/Heading/ @AnnAngela
+/widgets/zh/HelpBox/ @AnnAngela
+/widgets/zh/HighBrightnessMod/ @AnnAngela
+/widgets/zh/Html5media/ @AnnAngela
+/widgets/zh/KancolleFloatingMap/ @AnnAngela
+/widgets/zh/KizunaAIFace/ @AnnAngela
+/widgets/zh/LargeNavbox/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/LrcPlayer/ @AnnAngela
+/widgets/zh/MagicWordsForNonSysop/ @AnnAngela
+/widgets/zh/Mainpage/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/Mask/ @AnnAngela
+/widgets/zh/MGP10An/ @AnnAngela
+/widgets/zh/MMDPreviewer/ @AnnAngela
+/widgets/zh/Music163/ @AnnAngela
+/widgets/zh/MWFilter/ @AnnAngela
+/widgets/zh/NiconicoCount/ @AnnAngela
+/widgets/zh/NospzGothicMoe/ @AnnAngela
+/widgets/zh/NoSubpage/ @AnnAngela
+/widgets/zh/PageLang/ @AnnAngela
+/widgets/zh/PageTilt/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/PhotransButton/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/PrefixindexListTable/ @AnnAngela
+/widgets/zh/QQVideo/ @AnnAngela
+/widgets/zh/Soundcloud/ @AnnAngela
+/widgets/zh/Spotify/ @AnnAngela
+/widgets/zh/Sprites/ @AnnAngela
+/widgets/zh/StringSearch/ @AnnAngela
+/widgets/zh/TalkPage/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/TalkToc/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/TextToggleDisplay/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/TimeSinceLastEdit/ @AnnAngela
+/widgets/zh/Toc2Table/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/Tochide/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/TopicNavBar/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/UserGender/ @AnnAngela
+/widgets/zh/UserName/ @AnnAngela
+/widgets/zh/UserStatus/ @AnnAngela
+/widgets/zh/UserTalkArchive/ @AnnAngela @lovelyCARDINAL
+/widgets/zh/Vimeo/ @AnnAngela
+/widgets/zh/Vote/ @AnnAngela
+/widgets/zh/WarshipGirls/ @AnnAngela
+/widgets/zh/WatchTalkPages/ @AnnAngela
+/widgets/zh/Wglogo/ @AnnAngela
+/widgets/zh/YoukuVideo/ @AnnAngela
+/widgets/zh/YouTube/ @AnnAngela
+/widgets/zh/YoutubeChannel/ @AnnAngela
+/widgets/zh/YoutubeCount/ @AnnAngela
