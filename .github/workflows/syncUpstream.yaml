@@ -8,7 +8,7 @@ on:
     types: [upstream-push]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: sync-upstream-master
@@ -18,9 +18,44 @@ jobs:
   sync:
     if: github.repository == 'gui-ying233/MoegirlPediaInterfaceCodes'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 5
     steps:
-      - name: Update master from upstream
+      - name: Check for upstream commits
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/merge-upstream" --field branch=master
+        run: |
+          behind=$(gh api "repos/$GITHUB_REPOSITORY/compare/MoegirlPediaInterfaceAdmins:master...master?per_page=1" --jq .behind_by) || behind=unknown
+          if [[ "$behind" == 0 ]]; then
+            echo 'needed=false' >> "$GITHUB_OUTPUT"
+            echo 'Already up to date.'
+          else
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge upstream master
+        if: steps.check.outputs.needed == 'true'
+        env:
+          DEPLOY_KEY: ${{ secrets.UPSTREAM_SYNC_DEPLOY_KEY }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$work/key"
+          unset DEPLOY_KEY
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$work/known_hosts"
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i $work/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$work/known_hosts"
+          git clone --quiet --no-tags --single-branch --branch master "https://github.com/$GITHUB_REPOSITORY.git" "$work/repo"
+          cd "$work/repo"
+          git remote add upstream https://github.com/MoegirlPediaInterfaceAdmins/MoegirlPediaInterfaceCodes.git
+          git fetch --no-tags upstream master
+          if git merge-base --is-ancestor upstream/master HEAD; then
+            echo 'Already up to date.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c core.hooksPath=/dev/null merge --no-edit upstream/master
+          git push "git@github.com:$GITHUB_REPOSITORY.git" HEAD:refs/heads/master
