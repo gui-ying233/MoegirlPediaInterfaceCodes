@@ -25,15 +25,14 @@
 - [ ] **结构完整**（默认结构 `shortmenus`）：弹窗上部有 `popupTopLinks<N>`（菜单式顶部链接，
       默认含 `actions` / `user`（登录用户）/ `popupsMenu` 三个下拉）与 `popupTitle<N>`；
       中部 `popupData<N>` 有统计摘要；下部 `popupPreview<N>` 有正文预览。
-- [ ] **顶部链接菜单**：**悬停**（CSS `.popup_drop:hover .popup_menu` 的纯 CSS 展开，非点击）
+- [ ] **顶部链接菜单**：**悬停或点击**（点击锁定展开，再次点击关闭）
       `actions` 下拉标题 → 菜单显示（`.popup_menu`），含编辑/历史/监视等项；
       `user` 下拉含用户页/贡献/日志等；`popupsMenu` 下拉含 切换预览 / 重置 / 禁用 三项。
-- [ ] **预览 wikitext 渲染**：预览区出现正文文本、内链可点、首段截断处有 `more...` 链接；
+- [ ] **预览 wikitext 渲染**：预览区出现正文文本、内链可点、首段截断处有 `more...`（更多）按钮；
       点击后预览增长（+2000 字符 / +20 句）。
-- [ ] **移出消失**：鼠标移出弹窗与锚点（默认 0.5s 隐藏延迟）后弹窗消失；快速掠过时不出现弹窗
+- [ ] **移出消失**：未固定时鼠标移出弹窗与锚点（默认 0.5s 隐藏延迟）后弹窗消失；快速掠过时不出现弹窗
       （静止检测）；拖拽弹窗（默认开启 `popupDraggable`，无把手时按住 Shift 拖动）后位置保持。
-- [ ] **截图与渲染对照**：预览区字体/行距正常（CSS 已加载：渲染后
-      `getComputedStyle(document.querySelector(".navpopup")).fontSize` 为 `11px`）。
+- [ ] **截图与渲染对照**：预览区字体、行距正常，字号使用 `var(--font-size-small, 0.875rem)`，无需固定像素值。
 
 ## 2. 重定向条目
 
@@ -66,7 +65,7 @@
 
 - [ ] **历史页链接悬停后显示 diff**：在历史页悬停某行的 `cur`/`last`/`prev`/`next` 差异链接
       （URL 含 `diff=…`）→ 弹窗出现差异渲染：
-      `ins.popupDiff`（新增，亮色下背景 `#AFE`）与 `del.popupDiff`（删除，亮色下 `#FFE6E6`）；
+      `ins.popupDiff`（新增）与 `del.popupDiff`（删除）使用主题状态色，日间、夜间均能清晰区分；
       默认顶部有 `table.popup_diff_dates`（新旧版本日期，`popupDiffDates` 默认开）。
 - [ ] **截断提示**：对超过 `popupDiffMaxLines`（默认 100 行）的差异，底部出现
       `出于性能考虑，差异已被截断`。
@@ -130,15 +129,14 @@
 
 ## 8. 暗色模式（萌百定制）
 
-CSS 变体已在 `dist/Gadget-popups.css` 展开；用开发者工具切换根元素类名即可验证（无需刷新）：
+弹窗与菜单复用站内皮肤语义变量及 Codex；切换皮肤主题即可验证（无需刷新）：
 
 - [ ] **Vector 2022 夜间**：给 `<html>` 加 `skin-theme-clientpref-night` → 弹窗背景转为暗色、
-      文字为浅色、`ins.popupDiff`/`del.popupDiff` 背景为半透明色块。
+      文字为浅色、`ins.popupDiff`/`del.popupDiff` 背景为增删状态色块。
 - [ ] **Moeskin 暗色**：给 `<html>` 加 `dark`（萌百自有皮肤暗色类）→ 同上。
 - [ ] **跟随系统**：把 `skin-theme-clientpref-night` 换成 `skin-theme-clientpref-os`，
-      并在开发者工具中把 `prefers-color-scheme` 切到 `dark` → 同上（该变体在
-      `@media screen and (prefers-color-scheme: dark)` 内）；切回 `light` → 恢复亮色。
-- [ ] 三种变体共 16 组规则，覆盖 `.navpopup`、`.navpopup hr`、`.popup_menu*`、
+      并在开发者工具中把 `prefers-color-scheme` 切到 `dark` → 同上；切回 `light` → 恢复亮色。
+- [ ] 核对以下元素随皮肤变化： `.navpopup`、`.navpopup hr`、`.popup_menu*`、
       `.popup_drop*`、`.popup_mainlink a`、`.popup_history_row_even`、
       `.popupPreview a.extiw/.external`、`#selectionPreview`、`ins/del.popupDiff` 等。
 
@@ -179,3 +177,7 @@ CSS 变体已在 `dist/Gadget-popups.css` 展开；用开发者工具切换根�
       `setupTooltips, container=…`、`running popup<槽名>({article:…})` 等日志；
       `window.popupDebugging = true` 时弹窗内 `popupError<N>` 槽显示
       `idNumber=…, pending=…` 调试串。
+
+- [ ] **视口**：缩窄窗口、在底部悬停、加载长历史/差异时，弹窗保持在视口内、正文可滚动，菜单无裁切。
+- [ ] **固定**：点击固定后滚动页面、悬停另一链接，原弹窗保持；取消固定恢复悬停隐藏；关闭或 Esc 后焦点恢复原链接。
+- [ ] **菜单**：鼠标悬停和点击、方向键/Home/End、Esc、点击外部，均能正确开关；链接的中键与修饰键行为不变。

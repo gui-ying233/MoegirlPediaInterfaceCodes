@@ -24,6 +24,7 @@ interface HotCat {
     blacklist: RegExp | null;
     bg_changed: string;
     no_autocommit: boolean;
+    multi_autocommit: boolean;
     del_needs_diff: boolean;
     suggest_delay: number;
     editbox_width: number;
@@ -56,6 +57,10 @@ const HC: HotCat = {
         using: "——[[Help:HotCat小工具|HotCat]]",
         multi_change: "$1个分类",
         commit: "保存",
+        category_exists: "分类已存在",
+        category_missing: "分类不存在",
+        suggestion_list: "分类建议",
+        suggestion_engine: "搜索方式",
         ok: "确定",
         cancel: "取消",
         multi_error: "无法连接到萌百服务器，因此您的分类更改无法保存，由此引发的不便我们深表歉意。",
@@ -101,8 +106,8 @@ const HC: HotCat = {
             || ns === nsIds.user && /\.(js|css|json)$/.test(site.conf.wgTitle);
     },
     wikitextContentModels: ["wikitext"],
-    existsYes: "https://storage.moegirl.org.cn/moegirl/commons/b/be/P_yes.svg",
-    existsNo: "https://storage.moegirl.org.cn/moegirl/commons/4/42/P_no.svg",
+    existsYes: "",
+    existsNo: "",
     engine_names: {
         searchindex: "搜索索引",
         pagelist: "页面列表",
@@ -115,6 +120,7 @@ const HC: HotCat = {
     blacklist: /(?:不可|已)索引页面|(?:调用重复模板参数|有(?:过多高开销解析器函数调用|忽略显示标题|模板循环|脚本错误|投票|参考文献错误)|含有(?:略过模板参数|受损文件链接)|展开模板后长度超过上限|扩展深度超出限制|使用无效自封闭HTML标签|受到保护无法编辑|即将删除)的页面|有错误的Scribunto模块|隐藏分类|页面的节点数超出限制|需要帮助/i,
     bg_changed: "var(--hotcat-changed-background, #fca)",
     no_autocommit: true,
+    multi_autocommit: false,
     del_needs_diff: true,
     suggest_delay: 100,
     editbox_width: 40,
