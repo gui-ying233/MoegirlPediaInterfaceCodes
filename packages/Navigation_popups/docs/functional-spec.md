@@ -39,7 +39,7 @@ legacy 的差异登记在 `docs/semantic-notes.md`。凡本文与 `src/` 实现�
 ## 3. 弹窗本体与结构
 
 - 每弹窗一个 `div.navpopup`（absolute、minWidth 350、id=`navpopup_maindiv<uid>`、点击置顶）；hooks：create/unhide/hide × before/after（uid 去重、返回 true 注销）——懒加载〔默认开〕、maxWidth〔默认 350〕、快捷键挂载都靠 hooks。
-- 定位：普通预览 408px，历史和差异 560px（可通过 popupMaxWidth / popupWideWidth 配置）；按视口宽高限制，底部空间不足时向上展开，正文独立滚动。固定按钮切换定位方式，关闭按钮和 Esc 可关闭弹窗。
+- 定位：普通预览基础宽度 408px，历史和差异 560px（可通过 popupMaxWidth / popupWideWidth 配置基础宽度；非硬上限）。导航或标题较长时可按需扩至 720px（或更大的配置基础宽度），实际宽度仍受视口限制。底部空间不足时向上展开，正文独立滚动；抬头仅在可用高度不足时滚动。固定按钮切换定位方式，关闭按钮和 Esc 可关闭弹窗。
 - 结构 7 种：original/nostalgia/fancy/fancy2/menus/shortmenus〔默认〕/lite；布局槽顺序见 popupLayout（menus 系列把 TopLinks 提到 Title 前）；`setPopupHTML` 目标不存在时 600ms 轮询重试（至多 10 次）；`popupActiveNavlinks` 时 TopLinks 槽内递归绑定子弹窗〔`popupSubpopups=true` 默认〕。
 - 槽位与 id 约定：`.navpopup` 容器 + `popup<槽名><idNumber>` 形式的槽 div（`popupTitle`/`popupTopLinks`/`popupData`/`popupPreview`/`popupPreviewMore`/`popupRedir*`/`popupMiscTools`/`popupPostPreview`/`popupFixDab`/`popupError` 等）；`popupSecondPreview` 复用 `popupPreview` 样式类（id 仍按槽名生成）；`popupImage` 槽骨架为 `<a id="popupImageLink<N>"><img id="popupImg<N>">`。结构表在 `src/core/structures.ts`，槽填充器由 `src/navlinks/navlinks.ts` 与 `src/preview/images.ts` 在模块求值时注册（`registerSlotFiller`）。
 - 重定向态：`popupRedir*` 槽显示目标与「修复重定向」链接〔`popupFixRedirs` 默认关，开启时输出「修复重定向」+ 目标/目标与标签两条 autoedit 链接，关闭时输出「重定向 至 <目标链>」〕；`lite` 结构无重定向槽表，重定向状态下无槽可填。
@@ -118,7 +118,7 @@ legacy 的差异登记在 `docs/semantic-notes.md`。凡本文与 `src/` 实现�
 ## 12. 选项系统与 i18n
 
 - 覆盖链：`window.popupXxx`（用户脚本 common.js 设 window 变量）> 内置默认；无 localStorage 持久化；purgePopups 就地清空选项缓存后按默认值重新初始化（legacy 为整体替换 `pg.option`，表现等价，见 `docs/semantic-notes.md` A2）。默认值全集以 legacy `setOptions` 为准，重写版实为 **98 项**（`src/core/options.ts`），`popupAdminLinks` 随 sysop 组（遍历 `wgUserGroups` 判 `sysop`）。`simplePopups` 开启时 `shouldShow` 直接读取 window 覆盖而不看运行时选项（legacy 语义照搬）。
-- i18n：内置英文表 `englishStrings`（**216 键**，defaultpopup*Summary 带 enwiki 署名）+ 萌百翻译表 `popupStrings`（**242 键**，其中 237 项经 `wgULS`，另 5 项为 `web`/`♀`/`♂`/`autoedit_version`/`separator`/`comma` 等直值）；`popupString` 查表链为 window.popupStrings 覆盖 > 萌百表 > 英文表 > 原键兜底，未命中记入 `window.popupNoTranslation` Set 并 console.info（排除 `&autoimpl=np20140416&actoken=` 与 `*Hint` 键）；tprintf 支持 `%s` 与 `$1..$N`。
+- i18n：内置英文表 `englishStrings`（**216 键**，defaultpopup*Summary 带 enwiki 署名）+ 萌百翻译表 `popupStrings`（legacy **242 键**，另补充 7 项重定向修复文案；简繁采用 `wgULS`）；`popupString` 查表链为 window.popupStrings 覆盖 > 萌百表 > 英文表 > 原键兜底，未命中记入 `window.popupNoTranslation` Set 并 console.info（排除 `&autoimpl=np20140416&actoken=` 与 `*Hint` 键）；tprintf 支持 `%s` 与 `$1..$N`。
 - 〔萌百〕`localStorage.removeItem("popupNoTranslation")` 清旧版遗留；重写版在 boot 启动时调用一次（`cleanupLegacyNoTranslationStorage`）。
 - 站点全局依赖：wgULS、moment（`pageinfo` 的 `formatAge` 日历差值）、wikEd（wikEdUseWikEd/WikEdUpdateFrame）。
 - 弹窗调试面：`window.popupDebug`（log/errlog 开关）、`window.popupDebugging`（弹窗内 `popupError` 槽显示 idNumber/pending）、`window.popupLocalDebug`（站点与协议切到 en.wikipedia.org + http:）、`window.popupStrings`（整表覆盖）。

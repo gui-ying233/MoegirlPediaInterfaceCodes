@@ -12,7 +12,8 @@ actions: []
 
 categories: []
 
-namespaces: []
+namespaces:
+  - -1
 
 contentModels: []
 
@@ -26,6 +27,8 @@ rights:
 peers: []
 
 dependencies:
+  - codex-styles
+  - ext.gadget.skin-variable-bridge
   - ext.gadget.libOOUIDialog
   - mediawiki.Title
   - mediawiki.api
