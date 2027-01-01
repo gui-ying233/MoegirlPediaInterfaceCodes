@@ -24,6 +24,7 @@
 /src/gadgets/editCount/ @Saoutax
 /src/gadgets/Heimu*/ @lovelyCARDINAL
 **/HotCat/ @Saoutax @lovelyCARDINAL
+**/JSONViewer/ @BearBin1215
 /src/gadgets/libStandardMessages/ @Saoutax
 **/MarkAsResolved*/ @Saoutax
 /src/gadgets/moveToUserSubpage/ @Saoutax
@@ -36,6 +37,7 @@
 **/QuickRequest/ @Saoutax
 /src/gadgets/QuickRequest/Gadget-QuickRequest.json @lovelyCARDINAL
 /src/gadgets/quickSave/Gadget-quickSave.json @lovelyCARDINAL
+**/SectionPermanentLink/ @BearBin1215
 /src/gadgets/userblocked/ @lovelyCARDINAL
 /src/gadgets/usergroup/ @lovelyCARDINAL
 **/UserMessages/ @Saoutax
